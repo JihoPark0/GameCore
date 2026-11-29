@@ -247,7 +247,7 @@ public class MyGameStartup : GameStartup
 - **게임 시간을 기다리지 않는다**: 시작·전환 중에는 일시정지 상태다. `Awaitable.WaitForSecondsAsync`, `FixedUpdateAsync`, `Time.deltaTime`을 더하는 반복문은 끝나지 않는다.
 - `Enter`와 내용의 첫 `Start`에서 부른 `Load`는 전환 중이라 무시된다.
 - 컨트롤러가 없는 씬은 경고만 내고 동작한다. 둘 이상이거나 처리 중 오류가 나면 실패 화면이 뜬다.
-- `SceneManager.LoadScene`을 직접 부르면 `Exit`가 실행되지 않는다.
+- `SceneManager.LoadScene`을 직접 부르면 `Exit`가 실행되지 않는다. 시작·전환 중에 부르면 새 씬의 `Enter`도 실행되지 않고 에러가 남는다.
 - `Enter`에서 오래 걸리는 작업은 나눠서 하고 사이에 `await Awaitable.NextFrameAsync()`를 넣는다.
 
 #### 로딩 화면

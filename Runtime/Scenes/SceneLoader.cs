@@ -40,6 +40,7 @@ namespace GameCore
         Image _fade;
         SceneController _controller; // 지금 씬의 컨트롤러
         bool _entered;               // 지금 컨트롤러의 Enter가 끝났는지
+        bool _awaitingLoad;          // 직접 요청한 로드(게임 시작 때는 첫 씬)의 알림을 기다리는 중인지
 
         /// <summary>게임 시작 처리나 씬 전환이 진행 중인지.</summary>
         public bool IsLoading { get; private set; }
@@ -103,6 +104,7 @@ namespace GameCore
         {
             Begin();
             SetFadeAlpha(1f);
+            _awaitingLoad = !SceneManager.GetActiveScene().isLoaded;
             StartupAsync(startup);
         }
 
@@ -118,6 +120,7 @@ namespace GameCore
                 // 첫 씬이 로드되기 전에 호출되므로 기다린다.
                 do await Awaitable.NextFrameAsync(token);
                 while (!SceneManager.GetActiveScene().isLoaded);
+                _awaitingLoad = false;
 
                 var controller = FindController(SceneManager.GetActiveScene());
                 // 처리할 것이 없으면 로딩 화면 없이 바로 보여준다.
@@ -171,6 +174,7 @@ namespace GameCore
                 EventBus.Publish(new SceneLoadStarted(sceneName));
 
                 var loadProgress = loading.Range(0f, SceneLoadShare);
+                _awaitingLoad = true;
                 var operation = SceneManager.LoadSceneAsync(sceneName);
                 while (!operation.isDone)
                 {
@@ -196,10 +200,26 @@ namespace GameCore
             }
         }
 
-        /// <summary>SceneManager.LoadScene을 직접 부른 경우에도 새 씬의 Enter는 실행한다.</summary>
+        /// <summary>
+        /// SceneManager.LoadScene을 직접 부른 경우에도 새 씬의 Enter는 실행한다.
+        /// 단, 시작·전환 중에 직접 부른 경우에는 실행하지 못하므로 에러를 남긴다.
+        /// </summary>
         void OnUnitySceneLoaded(Scene scene, LoadSceneMode mode)
         {
-            if (IsLoading || mode != LoadSceneMode.Single) return;
+            if (mode != LoadSceneMode.Single) return;
+
+            if (IsLoading)
+            {
+                // 직접 요청한 로드는 진행 중인 흐름이 처리한다. 그 밖의 로드는 밖에서 부른 것이다.
+                if (_awaitingLoad) _awaitingLoad = false;
+                else
+                {
+                    Debug.LogError($"[SceneLoader] 시작·전환 중에 SceneManager.LoadScene으로 '{scene.name}' 씬이 " +
+                                   "로드되어 이 씬의 Enter가 실행되지 않습니다. 전환이 끝난 뒤(IsLoading이 false) " +
+                                   "SceneLoader.Load를 쓰세요.");
+                }
+                return;
+            }
 
             _controller = null;
             _entered = false;
@@ -359,6 +379,7 @@ namespace GameCore
         {
             Debug.LogException(e);
             Debug.LogError($"[SceneLoader] {what}에 실패했습니다.");
+            _awaitingLoad = false; // 로드를 요청하다 실패했을 수 있다.
 
             try
             {
