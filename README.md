@@ -52,6 +52,7 @@
 | Ease | 이징 함수 | 정적 클래스 |
 | GameCoreInput | 새/구 입력 시스템 자동 선택 (최소 기능) | 정적 클래스 |
 | DebugPanel | 개발용 치트 패널 (` 또는 F1) | `DebugPanel.AddButton(...)` |
+| LogRecorder | 로그를 파일로 남김 | 자동 (`Debug.Log*`를 그대로 사용) |
 
 게임을 시작하면 Hierarchy에 `[GameCore]` 오브젝트가 생기고, 그 아래에 매니저들이 모인다. 부트 씬은 필요 없다. 어느 씬에서 플레이해도 된다. 매니저가 만들어진 뒤의 순서는 [씬 전환과 초기화](#씬-전환과-초기화) 참고.
 
@@ -336,6 +337,23 @@ DebugPanel.AddToggle("무적", () => invincible, v => invincible = v, "전투");
 ```
 
 에디터와 Development Build에서만 나타난다. 정식 빌드에서는 호출해도 아무 일도 일어나지 않는다.
+
+### 로그 파일
+
+따로 호출할 것은 없다. 지금처럼 `Debug.Log` / `LogWarning` / `LogError`를 쓰면 파일에 남는다. (정식 빌드 포함)
+
+| 환경 | 위치 (`Application.persistentDataPath` 아래) |
+|---|---|
+| 빌드 | `logs` (Windows: `%USERPROFILE%\AppData\LocalLow\회사명\게임명\logs`) |
+| 에디터 | `logs-editor` (Tools → GameCore → 로그 폴더 열기) |
+
+- 경고와 에러는 바로 적는다. 일반 로그는 최근 30줄만 기억했다가 에러(예외 포함)가 날 때 그 앞에 적는다.
+- 같은 경고·에러가 반복되면 횟수만 센다. 10, 100, 1000번째와 게임을 벗어나거나 끝낼 때 횟수를 적는다.
+- 실행마다 파일 하나, 최근 10개만 남는다. 파일 하나는 약 5MB까지만 적는다.
+- 파일은 플레이어의 기기에만 남고 전송되지 않는다.
+- 기록 시작 전의 로그와 게임이 통째로 튕기는 순간은 남지 않을 수 있다. 그때는 유니티의 `Player.log`를 본다. 릴리스 빌드에서는 호출 위치에 줄 번호가 없을 수 있다.
+- Android·iOS에서는 파일을 꺼내기 어렵다. (실제 기기 확인 전) WebGL에서는 기록하지 않는다.
+- 끄려면 GameCoreConfig의 Enable Log Recorder를 끈다.
 
 ---
 

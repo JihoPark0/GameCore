@@ -62,6 +62,13 @@ namespace GameCore.Editor
             Debug.Log("[GameCore] 세이브를 모두 삭제했습니다.");
         }
 
+        [MenuItem("Tools/GameCore/로그 폴더 열기", priority = 40)]
+        static void OpenLogFolder()
+        {
+            Directory.CreateDirectory(LogRecorder.FolderPath);
+            EditorUtility.RevealInFinder(LogRecorder.FolderPath);
+        }
+
         [MenuItem("Tools/GameCore/PlayerPrefs 삭제 (볼륨 설정 등)", priority = 22)]
         static void DeletePlayerPrefs()
         {

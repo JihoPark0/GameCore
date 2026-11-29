@@ -52,6 +52,10 @@ namespace GameCore
         [Tooltip("마지막 접속 시각을 기록하는 간격(초). 오프라인 보상 계산에 쓰인다.")]
         [Min(5f)] public float sessionHeartbeatInterval = 30f;
 
+        [Header("로그")]
+        [Tooltip("로그를 파일로 남긴다. 위치는 persistentDataPath의 logs 폴더. (에디터는 logs-editor, WebGL은 남기지 않는다)")]
+        public bool enableLogRecorder = true;
+
         [Header("디버그")]
         [Tooltip("에디터와 Development Build에서 디버그 패널을 띄운다. (` 또는 F1 키)")]
         public bool enableDebugPanel = true;

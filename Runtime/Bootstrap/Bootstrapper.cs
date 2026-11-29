@@ -6,6 +6,9 @@ namespace GameCore
     /// 게임이 시작될 때(첫 씬이 로드되기 전) 매니저들을 정해진 순서로 생성한다.
     /// 어떤 씬에서 플레이를 눌러도 동작하므로 부트 씬을 따로 만들 필요가 없다.
     /// <para>
+    /// 매니저를 만들기 전에 <see cref="LogRecorder"/>(로그 파일 기록)를 먼저 시작한다.
+    /// </para>
+    /// <para>
     /// 생성 순서: GameManager → PoolManager → SaveManager → SoundManager → SceneLoader → UIManager → DebugPanel
     /// 생성된 매니저는 Hierarchy의 [GameCore] 오브젝트 아래에 모인다.
     /// </para>
@@ -37,6 +40,8 @@ namespace GameCore
             if (_root != null) return;
 
             var config = GameCoreConfig.Load();
+            if (config.enableLogRecorder) LogRecorder.Start(); // 시작 중의 오류도 남도록 가장 먼저
+
             _root = new GameObject("[GameCore]");
             Object.DontDestroyOnLoad(_root);
 
