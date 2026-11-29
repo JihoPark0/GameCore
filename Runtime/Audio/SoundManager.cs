@@ -1,4 +1,3 @@
-using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -26,10 +25,7 @@ namespace GameCore
         const string PrefSfx = "gamecore.volume.sfx";
 
         GameCoreConfig _config;
-        readonly AudioSource[] _bgmSources = new AudioSource[2];
-        int _activeBgm;
-        float _bgmFade = 1f; // 현재 BGM 소스의 페이드 배율 (0~1)
-        Coroutine _bgmRoutine;
+        BgmFader _bgmFader;
 
         AudioSource[] _sfxSources;
         float[] _sfxRequestedVolume;
@@ -57,14 +53,7 @@ namespace GameCore
         }
 
         /// <summary>지금 재생 중인 BGM. 없으면 null.</summary>
-        public AudioClip CurrentBgm
-        {
-            get
-            {
-                var src = _bgmSources[_activeBgm];
-                return src != null && src.isPlaying ? src.clip : null;
-            }
-        }
+        public AudioClip CurrentBgm => _bgmFader?.CurrentClip;
 
         bool UseMixer => _config.audioMixer != null;
         float BgmOutput => UseMixer ? 1f : _master * _bgm;
@@ -74,12 +63,7 @@ namespace GameCore
         {
             _config = GameCoreConfig.Load();
 
-            for (int i = 0; i < _bgmSources.Length; i++)
-            {
-                var src = CreateSource($"BGM {i}", _config.bgmGroup);
-                src.loop = true;
-                _bgmSources[i] = src;
-            }
+            _bgmFader = new BgmFader(CreateBgmSource(0), CreateBgmSource(1));
 
             int voices = Mathf.Max(1, _config.sfxVoices);
             _sfxSources = new AudioSource[voices];
@@ -99,6 +83,18 @@ namespace GameCore
             ApplyVolumes();
         }
 
+        void Update()
+        {
+            _bgmFader.Tick(Time.unscaledDeltaTime);
+        }
+
+        AudioSource CreateBgmSource(int index)
+        {
+            var src = CreateSource($"BGM {index}", _config.bgmGroup);
+            src.loop = true;
+            return src;
+        }
+
         AudioSource CreateSource(string sourceName, UnityEngine.Audio.AudioMixerGroup group)
         {
             var go = new GameObject(sourceName);
@@ -112,80 +108,18 @@ namespace GameCore
 
         // ───────────────────────────── BGM ─────────────────────────────
 
-        /// <summary>BGM을 재생한다. 이미 같은 곡이 나오고 있으면 무시한다.</summary>
+        /// <summary>
+        /// BGM을 재생한다. 이전 곡은 줄어들고 새 곡은 커진다. 이미 같은 곡이 나오고 있으면 무시하고,
+        /// 같은 곡이 꺼지는 중이었다면 끊긴 곳 없이 다시 키운다.
+        /// </summary>
         public void PlayBGM(AudioClip clip, float fadeDuration = 0.5f, bool restartIfSame = false)
         {
-            if (clip == null)
-            {
-                StopBGM(fadeDuration);
-                return;
-            }
-
-            var current = _bgmSources[_activeBgm];
-            if (!restartIfSame && current.isPlaying && current.clip == clip) return;
-
-            int nextIndex = 1 - _activeBgm;
-            var next = _bgmSources[nextIndex];
-            next.clip = clip;
-            next.volume = 0f;
-            next.Play();
-
-            if (_bgmRoutine != null) StopCoroutine(_bgmRoutine);
-            _bgmRoutine = StartCoroutine(CrossFade(current, next, fadeDuration));
-            _activeBgm = nextIndex;
+            if (clip == null) StopBGM(fadeDuration);
+            else _bgmFader.Play(clip, fadeDuration, restartIfSame);
         }
 
-        /// <summary>BGM을 멈춘다.</summary>
-        public void StopBGM(float fadeDuration = 0.5f)
-        {
-            if (_bgmRoutine != null) StopCoroutine(_bgmRoutine);
-            _bgmRoutine = StartCoroutine(FadeOut(_bgmSources[_activeBgm], fadeDuration));
-        }
-
-        IEnumerator CrossFade(AudioSource from, AudioSource to, float duration)
-        {
-            float startFrom = from.volume;
-            if (duration > 0f)
-            {
-                float t = 0f;
-                while (t < duration)
-                {
-                    t += Time.unscaledDeltaTime;
-                    float k = Mathf.Clamp01(t / duration);
-                    from.volume = startFrom * (1f - k);
-                    _bgmFade = k;
-                    to.volume = BgmOutput * _bgmFade;
-                    yield return null;
-                }
-            }
-
-            from.Stop();
-            from.volume = 0f;
-            _bgmFade = 1f;
-            to.volume = BgmOutput;
-            _bgmRoutine = null;
-        }
-
-        IEnumerator FadeOut(AudioSource src, float duration)
-        {
-            float start = src.volume;
-            if (duration > 0f)
-            {
-                float t = 0f;
-                while (t < duration)
-                {
-                    t += Time.unscaledDeltaTime;
-                    _bgmFade = 1f - Mathf.Clamp01(t / duration);
-                    src.volume = start * _bgmFade;
-                    yield return null;
-                }
-            }
-
-            src.Stop();
-            src.volume = 0f;
-            _bgmFade = 1f;
-            _bgmRoutine = null;
-        }
+        /// <summary>BGM을 멈춘다. 곡을 바꾸는 중이었다면 두 곡 모두 멈춘다.</summary>
+        public void StopBGM(float fadeDuration = 0.5f) => _bgmFader.Stop(fadeDuration);
 
         // ───────────────────────────── SFX ─────────────────────────────
 
@@ -252,8 +186,7 @@ namespace GameCore
                 _config.audioMixer.SetFloat(SfxParam, ToDecibel(_sfx));
             }
 
-            var bgm = _bgmSources[_activeBgm];
-            if (bgm != null && _bgmRoutine == null) bgm.volume = bgm.isPlaying ? BgmOutput * _bgmFade : 0f;
+            _bgmFader?.SetOutput(BgmOutput);
 
             if (_sfxSources != null)
             {

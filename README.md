@@ -186,6 +186,7 @@ SoundManager.Instance.PlaySFX(coinClip, 0.6f, 0.1f); // 볼륨 0.6, 피치 ±10%
 SoundManager.Instance.SfxVolume = 0.5f;              // 자동 저장
 ```
 
+- BGM은 곡을 바꾸는 도중에 다시 바꾸거나 꺼도 된다. 꺼지는 중인 곡을 다시 요청하면 그 위치에서 다시 커진다.
 - 같은 효과음이 0.03초 안에 다시 요청되면 무시한다. (수십 개가 동시에 터져도 귀가 안 아프게)
 - AudioMixer를 쓰려면: 믹서에 Master / BGM / SFX 그룹을 만들고, 각 볼륨을 `MasterVolume`, `BGMVolume`, `SFXVolume` 이름으로 Expose한 뒤 GameCoreConfig에 지정한다.
 
