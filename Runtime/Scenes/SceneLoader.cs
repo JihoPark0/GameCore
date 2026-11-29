@@ -172,6 +172,11 @@ namespace GameCore
                 _controller = null;
                 _entered = false;
 
+                // 다시 시도는 Load()의 확인을 거치지 않는다. 에디터에서는 씬 목록에 없는 씬도 첫 씬으로 열 수 있다.
+                if (!Application.CanStreamedLevelBeLoaded(sceneName))
+                    throw new InvalidOperationException(
+                        $"[SceneLoader] '{sceneName}' 씬을 불러올 수 없습니다. Build Profiles의 씬 목록에 추가하세요.");
+
                 EventBus.Publish(new SceneLoadStarted(sceneName));
 
                 var loadProgress = loading.Range(0f, SceneLoadShare);
