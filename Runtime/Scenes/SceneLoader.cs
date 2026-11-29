@@ -31,6 +31,7 @@ namespace GameCore
         const int LoadingSortingOrder = FadeSortingOrder + 1; // 페이드 위에 그린다.
         const int FailureSortingOrder = LoadingSortingOrder + 1;
         const float SceneLoadShare = 0.7f; // 전환 진행률 중 씬 파일 로드가 차지하는 비율. 나머지는 Enter.
+        const float MaxFadeStep = 0.05f;   // 한 프레임에 페이드가 진행되는 최대 시간(초)
 
         GameCoreConfig _config;
         LoadingScreen _loadingScreen;        // 처음 필요할 때 만든다.
@@ -432,7 +433,8 @@ namespace GameCore
             float t = 0f;
             while (t < duration)
             {
-                t += Time.unscaledDeltaTime;
+                // 씬을 켜는 등 오래 걸린 프레임 뒤에도 페이드가 한 번에 건너뛰지 않게 제한한다.
+                t += Mathf.Min(Time.unscaledDeltaTime, MaxFadeStep);
                 SetFadeAlpha(Mathf.Lerp(from, to, Mathf.Clamp01(t / duration)));
                 await Awaitable.NextFrameAsync(token);
             }
