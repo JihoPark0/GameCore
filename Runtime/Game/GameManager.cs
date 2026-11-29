@@ -26,6 +26,7 @@ namespace GameCore
     /// <para>
     /// 게임 시작과 씬 전환(<see cref="IsTransitioning"/>) 동안에는 강제로 일시정지된다.
     /// 전환이 시작될 때 기존 요청은 모두 지워지고, 전환 중에 새로 건 요청은 끝난 뒤에도 유지된다.
+    /// (기본 요청은 전환 중에 <see cref="ChangeState"/>를 부르면 지워진다)
     /// 게임 상태(GameOver 등)는 씬이 바뀌어도 유지되므로, 새 씬에서 <see cref="ChangeState"/>로 정한다.
     /// </para>
     /// </summary>
@@ -62,6 +63,7 @@ namespace GameCore
         /// 상태를 바꾼다. Paused로 바꾸면 <see cref="Pause"/>와 같고,
         /// 다른 상태로 바꾸면 남아 있던 일시정지 요청은 모두 정리된다.
         /// 씬 전환 중에 부르면 바로 바뀌지 않고, 전환이 끝난 뒤의 상태로 예약된다.
+        /// 이때는 기본 요청(Paused로 바꾸기, 인자 없는 Pause)만 정리되고, 다른 요청자의 일시정지는 유지된다.
         /// </summary>
         public void ChangeState(GameState next)
         {
@@ -71,9 +73,17 @@ namespace GameCore
                 return;
             }
 
+            if (IsTransitioning)
+            {
+                // 이전 씬의 요청은 BeginTransition에서 이미 지워졌다. 남은 것은 새 씬이 건 요청이므로
+                // (시작하면서 연 팝업 등) 호출 순서와 상관없이 유지한다.
+                _pauseRequests.Remove(this);
+                _stateBeforePause = next;
+                return;
+            }
+
             _pauseRequests.Clear();
-            if (IsTransitioning) _stateBeforePause = next;
-            else SetState(next);
+            SetState(next);
         }
 
         /// <summary>
