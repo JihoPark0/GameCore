@@ -47,11 +47,22 @@ namespace GameCore
         /// <summary>씬 전환 시 유지할지 여부. 기본값 true.</summary>
         protected virtual bool PersistAcrossScenes => true;
 
+        /// <summary>
+        /// 이미 다른 인스턴스가 있어서 제거되는 중복본인지.
+        /// 중복본도 OnDestroy는 실행되므로, OnDestroy에서 전역 상태를 되돌릴 때는 이 값을 확인한다.
+        /// </summary>
+        protected bool IsDuplicate { get; private set; }
+
         protected void Awake()
         {
             if (_instance != null && _instance != this)
             {
                 // 이미 다른 인스턴스가 있으면 이 중복본을 제거한다.
+                // 제거는 나중에 일어나므로, 그 전에 OnEnable/Start/Update가 실행되지 않게 먼저 끈다.
+                IsDuplicate = true;
+                enabled = false;
+                Debug.LogWarning($"[Singleton] {typeof(T).Name}이(가) 이미 있어서 '{name}'의 것은 제거합니다.", _instance);
+
                 bool onlyThisComponent = GetComponents<Component>().Length <= 2; // Transform + 자기 자신
                 if (onlyThisComponent) Destroy(gameObject);
                 else Destroy(this);

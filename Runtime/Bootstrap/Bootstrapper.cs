@@ -56,7 +56,9 @@ namespace GameCore
 
         static T Create<T>() where T : Component
         {
-            // 누군가 이미 씬에 배치해 두었다면 그걸 쓴다.
+            // 이미 있는 매니저는 그대로 쓴다. 자동 생성은 첫 씬보다 먼저라 해당이 없고,
+            // autoBootstrap을 끄고 직접 Initialize를 부를 때 씬에 배치해 둔 매니저가 여기에 해당한다.
+            // (자동 생성일 때 씬에 배치한 매니저는 중복본으로 제거된다)
             var existing = Object.FindAnyObjectByType<T>();
             if (existing != null) return existing;
 

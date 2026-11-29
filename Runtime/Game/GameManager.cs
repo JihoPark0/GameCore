@@ -190,7 +190,8 @@ namespace GameCore
         protected override void OnDestroy()
         {
             base.OnDestroy();
-            Time.timeScale = 1f;
+            // 중복본이 지워질 때 진행 중인 일시정지를 풀어버리지 않게 한다.
+            if (!IsDuplicate) Time.timeScale = 1f;
         }
     }
 }

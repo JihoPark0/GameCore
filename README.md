@@ -73,6 +73,9 @@ public class CurrencyManager : Singleton<CurrencyManager>
 CurrencyManager.Instance.Gold += 10;
 ```
 
+- **중복본**: 이미 인스턴스가 있으면 새로 생긴 것은 꺼진 채 제거되고 경고가 뜬다. `OnEnable`/`Start`/`Update`는 실행되지 않지만 `OnDestroy`는 실행되므로, `OnDestroy`를 오버라이드해서 전역 상태를 되돌릴 때는 `IsDuplicate`를 확인한다.
+- **GameCore 매니저는 씬에 배치하지 않는다.** 자동 생성된 것이 먼저라 배치한 것은 중복본이 된다. (`autoBootstrap`을 끄고 직접 `Initialize`를 부를 때만 배치한 것을 쓴다)
+
 ### 이벤트
 
 ```csharp
@@ -147,6 +150,19 @@ public class Enemy : MonoBehaviour, IPoolable
 - **크기**: 꺼낼 때마다 만들어졌을 때의 크기로 되돌아온다. 실행 중에 바꾼 크기는 다음 사용에 남지 않는다. 부모에 붙여서 꺼내도 보이는 크기는 프리팹 그대로다.
 - **알림 범위**: `OnSpawned`/`OnDespawned`는 그 오브젝트와 자식의 `IPoolable`에 전달된다. 단, 풀에서 따로 꺼내 자식으로 붙인 오브젝트는 자기 알림만 받는다.
 - 씬 전환은 SceneLoader로만 한다. 씬이 내려가기 전에 회수하므로, 씬 오브젝트에 붙어 있던 풀 오브젝트가 같이 파괴되지 않는다.
+
+#### 호출 순서
+
+```
+꺼낼 때: 위치·부모 설정 → 활성화(Awake → OnEnable) → OnSpawned → Start
+반환할 때: OnDespawned → 비활성화(OnDisable)
+```
+
+- `Awake`와 `Start`는 그 오브젝트를 처음 쓸 때만 실행되고, 재사용할 때는 다시 실행되지 않는다.
+- `OnEnable`은 `OnSpawned`보다 **먼저** 실행된다. 여기서 체력 같은 값을 읽으면 이전에 쓰던 값이 보인다.
+- 처음 쓸 때 `Start`는 `OnSpawned` **뒤에** 실행된다. `Start`에서 상태를 초기화하면 `OnSpawned`에서 정한 값을 덮어쓴다.
+- 상태 초기화는 `OnSpawned`에서, 자기 컴포넌트를 찾는 일(`GetComponent`)은 `Awake`에서 한다.
+- 꺼져 있는 부모 아래로 꺼내면 `Awake`가 부모가 켜질 때까지 미뤄져 `OnSpawned`가 먼저 실행된다. 켜져 있는 부모를 지정한다.
 
 ### 오브젝트 지우기 (ObjectRemover)
 
