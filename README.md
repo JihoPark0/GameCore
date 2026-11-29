@@ -229,6 +229,27 @@ public class MyGameStartup : GameStartup
 - `SceneManager.LoadScene`을 직접 부르면 `Exit`가 실행되지 않는다.
 - `Enter`에서 오래 걸리는 작업은 나눠서 하고 사이에 `await Awaitable.NextFrameAsync()`를 넣는다.
 
+#### 로딩 화면
+
+```csharp
+SceneLoader.Instance.Load("Game");                      // 로딩 화면 표시 (기본값)
+SceneLoader.Instance.Load("Title", showLoading: false); // 페이드만
+
+// Enter / GameStartup.Run 안에서: 이 단계의 진행률(0~1)을 알린다. 생략해도 된다.
+progress.Report(0.5f);
+
+public class MyLoadingScreen : LoadingScreen
+{
+    [SerializeField] Image fill;
+    protected override void SetProgress(float value) => fill.fillAmount = value;
+}
+```
+
+- 만든 프리팹을 GameCoreConfig의 Loading Screen Prefab에 지정한다. 비워두면 코드로 만든 임시 진행바가 나온다.
+- 전환 진행률은 씬 로드 0~70%, `Enter` 70~100%다. 로딩이 끝나면 100%로 만들어 한 프레임 보여주고 숨긴다.
+- 게임 시작 때는 처리할 것(`GameStartup` 또는 첫 씬의 컨트롤러)이 있을 때만 표시한다.
+- 진행바는 작업이 프레임을 넘겨야 움직인다.
+
 ### 팝업
 
 ```csharp

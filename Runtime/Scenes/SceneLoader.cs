@@ -27,14 +27,12 @@ namespace GameCore
     /// </summary>
     public class SceneLoader : Singleton<SceneLoader>
     {
-        /// <summary>진행률을 받아서 버린다. (로딩 화면이 생기기 전까지의 자리)</summary>
-        sealed class IgnoreProgress : IProgress<float>
-        {
-            public static readonly IgnoreProgress Instance = new IgnoreProgress();
-            public void Report(float value) { }
-        }
+        const int FadeSortingOrder = 32000;
+        const int LoadingSortingOrder = FadeSortingOrder + 1; // 페이드 위에 그린다.
+        const float SceneLoadShare = 0.7f; // 전환 진행률 중 씬 파일 로드가 차지하는 비율. 나머지는 Enter.
 
         GameCoreConfig _config;
+        LoadingScreen _loadingScreen; // 처음 필요할 때 만든다.
         Canvas _canvas;
         Image _fade;
         SceneController _controller; // 지금 씬의 컨트롤러
@@ -51,7 +49,7 @@ namespace GameCore
             canvasGo.transform.SetParent(transform, false);
             _canvas = canvasGo.AddComponent<Canvas>();
             _canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            _canvas.sortingOrder = 32000; // 항상 맨 위
+            _canvas.sortingOrder = FadeSortingOrder; // 게임 화면과 UI보다 위
             canvasGo.AddComponent<GraphicRaycaster>(); // 페이드 중 클릭 차단
 
             var imageGo = new GameObject("Fade");
@@ -69,8 +67,10 @@ namespace GameCore
         void OnEnable() => SceneManager.sceneLoaded += OnUnitySceneLoaded;
         void OnDisable() => SceneManager.sceneLoaded -= OnUnitySceneLoaded;
 
-        /// <summary>씬을 불러온다. fadeDuration이 음수면 GameCoreConfig의 기본값을 쓴다.</summary>
-        public void Load(string sceneName, float fadeDuration = -1f)
+        /// <summary>씬을 불러온다.</summary>
+        /// <param name="fadeDuration">음수면 GameCoreConfig의 기본값을 쓴다.</param>
+        /// <param name="showLoading">로딩 화면(진행바)을 보여줄지. 끄면 페이드만 한다.</param>
+        public void Load(string sceneName, float fadeDuration = -1f, bool showLoading = true)
         {
             if (IsLoading)
             {
@@ -86,13 +86,13 @@ namespace GameCore
             if (fadeDuration < 0f) fadeDuration = _config.defaultFadeDuration;
 
             Begin();
-            TransitionAsync(sceneName, fadeDuration);
+            TransitionAsync(sceneName, fadeDuration, showLoading);
         }
 
         /// <summary>현재 씬을 다시 불러온다.</summary>
-        public void Reload(float fadeDuration = -1f)
+        public void Reload(float fadeDuration = -1f, bool showLoading = true)
         {
-            Load(SceneManager.GetActiveScene().name, fadeDuration);
+            Load(SceneManager.GetActiveScene().name, fadeDuration, showLoading);
         }
 
         /// <summary>게임 시작 처리. Bootstrapper가 매니저를 모두 만든 뒤 한 번 호출한다.</summary>
@@ -115,17 +115,22 @@ namespace GameCore
                 do await Awaitable.NextFrameAsync(token);
                 while (!SceneManager.GetActiveScene().isLoaded);
 
+                var controller = FindController(SceneManager.GetActiveScene());
+                // 처리할 것이 없으면 로딩 화면 없이 바로 보여준다.
+                bool hadWork = startup != null || controller != null;
+                var loading = CreateProgress(hadWork);
+                // 시작 처리와 첫 씬이 둘 다 있으면 반씩, 하나만 있으면 전체를 쓴다.
+                float startupShare = startup == null ? 0f : controller == null ? 1f : 0.5f;
+
                 if (startup != null)
                 {
-                    await startup.Run(IgnoreProgress.Instance);
+                    await startup.Run(loading.Range(0f, startupShare));
                     token.ThrowIfCancellationRequested();
                 }
 
-                var controller = FindController(SceneManager.GetActiveScene());
-                await EnterScene(controller, token);
+                await EnterScene(controller, loading.Range(startupShare, 1f), token);
 
-                // 처리할 것이 없었다면 바로 보여준다.
-                bool hadWork = startup != null || controller != null;
+                await loading.Finish(token);
                 await Fade(1f, 0f, hadWork ? _config.defaultFadeDuration : 0f, token);
                 Complete();
             }
@@ -133,12 +138,13 @@ namespace GameCore
             catch (Exception e) { Fail("게임 시작", e); }
         }
 
-        async void TransitionAsync(string sceneName, float fadeDuration)
+        async void TransitionAsync(string sceneName, float fadeDuration, bool showLoading)
         {
             var token = Application.exitCancellationToken;
             try
             {
                 await Fade(0f, 1f, fadeDuration, token);
+                var loading = CreateProgress(showLoading);
 
                 if (_controller != null && _entered)
                 {
@@ -150,9 +156,19 @@ namespace GameCore
 
                 EventBus.Publish(new SceneLoadStarted(sceneName));
 
-                await Awaitable.FromAsyncOperation(SceneManager.LoadSceneAsync(sceneName), token);
-                await EnterScene(FindController(SceneManager.GetActiveScene()), token);
+                var loadProgress = loading.Range(0f, SceneLoadShare);
+                var operation = SceneManager.LoadSceneAsync(sceneName);
+                while (!operation.isDone)
+                {
+                    loadProgress.Report(operation.progress);
+                    await Awaitable.NextFrameAsync(token);
+                }
+                loadProgress.Report(1f);
 
+                await EnterScene(FindController(SceneManager.GetActiveScene()),
+                    loading.Range(SceneLoadShare, 1f), token);
+
+                await loading.Finish(token);
                 EventBus.Publish(new SceneLoaded(sceneName));
 
                 await Fade(1f, 0f, fadeDuration, token);
@@ -186,7 +202,9 @@ namespace GameCore
             var token = Application.exitCancellationToken;
             try
             {
-                await EnterScene(controller, token);
+                var loading = CreateProgress(true);
+                await EnterScene(controller, loading.Range(0f, 1f), token);
+                await loading.Finish(token);
                 await Fade(1f, 0f, _config.defaultFadeDuration, token);
                 Complete();
             }
@@ -194,14 +212,14 @@ namespace GameCore
             catch (Exception e) { Fail($"'{sceneName}' 씬 시작", e); }
         }
 
-        async Awaitable EnterScene(SceneController controller, CancellationToken token)
+        async Awaitable EnterScene(SceneController controller, IProgress<float> progress, CancellationToken token)
         {
             if (controller == null) return;
 
             _controller = controller;
             controller.CheckContentRoot();
 
-            await controller.Enter(IgnoreProgress.Instance);
+            await controller.Enter(progress);
             token.ThrowIfCancellationRequested();
             _entered = true;
 
@@ -231,6 +249,60 @@ namespace GameCore
             }
             return found[0];
         }
+
+        // ───────────────────────────── 로딩 화면 ─────────────────────────────
+
+        /// <summary>이번 로딩의 진행률 관리자를 만든다. show면 로딩 화면을 띄운다.</summary>
+        LoadingProgress CreateProgress(bool show)
+        {
+            if (show && _loadingScreen == null) _loadingScreen = CreateLoadingScreen();
+            return new LoadingProgress(show ? _loadingScreen : null);
+        }
+
+        LoadingScreen CreateLoadingScreen()
+        {
+            var prefab = _config.loadingScreenPrefab;
+            LoadingScreen screen;
+
+            if (prefab != null && prefab.GetComponent<Canvas>() != null)
+            {
+                // 자체 Canvas가 있는 프리팹: 맨 위에 그려지도록 맞춘다.
+                screen = Instantiate(prefab, transform, false);
+                var canvas = screen.GetComponent<Canvas>();
+                canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+                canvas.sortingOrder = LoadingSortingOrder;
+            }
+            else
+            {
+                var parent = CreateLoadingCanvas();
+                screen = prefab != null
+                    ? Instantiate(prefab, parent, false)
+                    : DefaultLoadingScreen.Create(parent, _config.fadeColor);
+            }
+
+            screen.gameObject.SetActive(false);
+            return screen;
+        }
+
+        Transform CreateLoadingCanvas()
+        {
+            var go = new GameObject("LoadingCanvas");
+            go.transform.SetParent(transform, false);
+
+            var canvas = go.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = LoadingSortingOrder;
+
+            var scaler = go.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = _config.referenceResolution;
+            scaler.matchWidthOrHeight = 0.5f;
+
+            go.AddComponent<GraphicRaycaster>(); // 아래 화면의 클릭 차단
+            return go.transform;
+        }
+
+        // ───────────────────────────── 상태 ─────────────────────────────
 
         void Begin()
         {

@@ -32,6 +32,8 @@ namespace GameCore
         [Header("씬 전환")]
         public Color fadeColor = Color.black;
         [Min(0f)] public float defaultFadeDuration = 0.3f;
+        [Tooltip("선택 사항. 비워두면 코드로 만든 임시 진행바를 쓴다.")]
+        public LoadingScreen loadingScreenPrefab;
 
         [Header("UI")]
         public Vector2 referenceResolution = new Vector2(1920, 1080);
