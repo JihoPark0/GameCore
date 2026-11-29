@@ -14,6 +14,9 @@
 - Input System은 선택 의존성이다. 관련 코드는 `#if GAMECORE_INPUT_SYSTEM && ENABLE_INPUT_SYSTEM`으로 감싸고, 입력은 `GameCoreInput`을 통해서만 읽는다.
 - 싱글톤(`Singleton<T>`)은 매니저에만 쓴다. 초기화는 `Awake`가 아니라 `OnSingletonAwake`를 오버라이드한다.
 - 새 매니저를 추가하면 `Bootstrapper.Initialize`의 생성 순서에 넣는다. 앞에서 만든 매니저만 의존할 수 있다.
+- 시작 순서는 `Bootstrapper` → `GameStartup` → `SceneController.Enter`다. 남을 참조하거나 데이터를 읽는 초기화는 `Awake`/`Start`에 넣지 않고 이 흐름에서 호출한다. `Awake`는 자기 컴포넌트 준비에만 쓴다.
+- 씬 전환은 `SceneLoader`로만 한다. 시작·전환 중에는 게임이 멈춰 있으므로 게임 시간을 기다리지 않는다.
+- 시간이 걸리는 흐름은 코루틴 대신 `Awaitable`을 쓰고, `Application.exitCancellationToken`으로 플레이 종료를 처리한다.
 - 오브젝트 파괴는 `ObjectRemover`(Remove / Discard)를 통해서만 한다. 패키지 내부에서도 풀 오브젝트를 `Destroy`로 직접 지우지 않는다.
 - 풀은 `PoolManager.CreatePool`로 범위(`PoolScope.Scene` / `PoolScope.Global`)를 선언한다. 반환 시 자식 풀 오브젝트는 깊은 것부터 먼저 반환되어야 한다.
 - `Time.timeScale`은 `GameManager`에서만 바꾼다. 연출(흔들림, 펀치, 떠오르는 글자, 페이드)은 `Time.unscaledDeltaTime`을 쓴다.

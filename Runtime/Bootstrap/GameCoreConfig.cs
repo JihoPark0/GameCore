@@ -16,6 +16,8 @@ namespace GameCore
         [Header("부트스트랩")]
         [Tooltip("켜면 게임 시작 시 매니저들이 자동으로 생성된다.")]
         public bool autoBootstrap = true;
+        [Tooltip("선택 사항. 게임 시작 시 한 번 실행할 처리. (GameStartup을 상속한 에셋)")]
+        public GameStartup startup;
 
         [Header("사운드")]
         [Tooltip("선택 사항. 지정하면 볼륨을 믹서의 노출 파라미터(MasterVolume, BGMVolume, SFXVolume)로 조절한다.")]

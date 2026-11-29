@@ -108,9 +108,10 @@ void OnDisable()
 }
 ```
 
-- **자동 정리**: 파괴된 오브젝트의 요청은 지워진다. 기본 요청(`TogglePause`)은 SceneLoader로 씬을 바꾸면 전환이 끝날 때 해제된다.
-- **자동으로 안 되는 것**: 비활성화만 된 오브젝트, 풀에 반환된 오브젝트, 일반 C# 객체의 요청. `SceneManager.LoadScene`을 직접 부르면 기본 요청이 남는다.
-- **씬을 넘어 유지되는 것**: 살아 있는 오브젝트의 요청, 게임 상태(`GameOver` 등). 새 씬에서 `ChangeState`를 부르면 상태와 요청이 모두 정리된다.
+- **자동 정리**: 파괴된 오브젝트의 요청은 지워진다.
+- **자동으로 안 되는 것**: 비활성화만 된 오브젝트, 풀에 반환된 오브젝트, 일반 C# 객체의 요청.
+- **게임 시작·씬 전환 중**: 강제로 일시정지된다. 시작할 때 기존 요청은 모두 지워지고(씬을 넘어 살아 있는 오브젝트의 것도), 전환 중에 새로 건 요청은 유지된다. `TogglePause`는 무시되고 `ChangeState`는 전환 뒤의 상태로 예약된다.
+- **씬을 넘어 유지되는 것**: 게임 상태(`GameOver` 등). 새 씬에서 `ChangeState`로 정한다.
 - 씬이 시작할 때 멈추려면 `TogglePause`가 아니라 `Pause`를 쓴다. (남아 있던 요청이 있으면 `TogglePause`는 반대로 풀어버린다)
 
 ### 오브젝트 풀
@@ -190,7 +191,7 @@ SoundManager.Instance.SfxVolume = 0.5f;              // 자동 저장
 - 같은 효과음이 0.03초 안에 다시 요청되면 무시한다. (수십 개가 동시에 터져도 귀가 안 아프게)
 - AudioMixer를 쓰려면: 믹서에 Master / BGM / SFX 그룹을 만들고, 각 볼륨을 `MasterVolume`, `BGMVolume`, `SFXVolume` 이름으로 Expose한 뒤 GameCoreConfig에 지정한다.
 
-### 씬 전환
+### 씬 전환과 초기화
 
 ```csharp
 SceneLoader.Instance.Load("Game");
@@ -198,6 +199,35 @@ SceneLoader.Instance.Reload();
 ```
 
 씬은 File → Build Profiles의 씬 목록에 들어가 있어야 한다.
+
+```
+게임 시작: 매니저 생성 → 화면 가림 → GameStartup.Run → 첫 씬 Enter → 내용 켜기 → 화면 밝아짐
+씬 전환:   화면 어두워짐 → 이전 씬 Exit → SceneLoadStarted → 씬 로드 → 새 씬 Enter → 내용 켜기 → SceneLoaded → 화면 밝아짐
+```
+
+```csharp
+// 씬마다 하나. 싱글톤이 아니며 씬과 함께 사라진다.
+public class GameSceneController : SceneController
+{
+    protected override async Awaitable Enter(System.IProgress<float> progress) { await LoadStageData(); }
+    protected override async Awaitable Exit() { await SaveStageData(); }  // 선택
+    protected override void SaveNow() { /* 종료·백그라운드 때 즉시 저장 */ }  // 선택
+}
+
+// 게임 시작 때 한 번. 에셋을 만들어 GameCoreConfig의 Startup 칸에 지정한다. (선택)
+[CreateAssetMenu(menuName = "MyGame/Startup")]
+public class MyGameStartup : GameStartup
+{
+    protected override async Awaitable Run(System.IProgress<float> progress) { await LoadPlayerData(); }
+}
+```
+
+- **씬 구성**: 컨트롤러 오브젝트와 별도로 내용 루트를 만들어 씬 내용을 그 아래에 두고, **꺼둔 상태로 저장**한 뒤 컨트롤러의 Content Root에 지정한다. 내용의 `Awake`/`Start`는 `Enter`가 끝난 뒤에 실행된다.
+- **게임 시간을 기다리지 않는다**: 시작·전환 중에는 일시정지 상태다. `Awaitable.WaitForSecondsAsync`, `FixedUpdateAsync`, `Time.deltaTime`을 더하는 반복문은 끝나지 않는다.
+- `Enter`와 내용의 첫 `Start`에서 부른 `Load`는 전환 중이라 무시된다.
+- 컨트롤러가 없는 씬은 경고만 내고 동작한다. 둘 이상이거나 처리 중 오류가 나면 화면을 가린 채 멈춘다.
+- `SceneManager.LoadScene`을 직접 부르면 `Exit`가 실행되지 않는다.
+- `Enter`에서 오래 걸리는 작업은 나눠서 하고 사이에 `await Awaitable.NextFrameAsync()`를 넣는다.
 
 ### 팝업
 

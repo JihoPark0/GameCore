@@ -9,6 +9,9 @@ namespace GameCore
     /// 생성 순서: GameManager → PoolManager → SaveManager → SoundManager → SceneLoader → UIManager → DebugPanel
     /// 생성된 매니저는 Hierarchy의 [GameCore] 오브젝트 아래에 모인다.
     /// </para>
+    /// <para>
+    /// 매니저를 만든 뒤에는 <see cref="GameStartup"/>과 첫 씬의 <see cref="SceneController"/>를 순서대로 실행한다.
+    /// </para>
     /// 자동 생성을 끄려면 GameCoreConfig의 autoBootstrap을 끄고, 원하는 시점에 <see cref="Initialize"/>를 호출한다.
     /// </summary>
     public static class Bootstrapper
@@ -42,11 +45,13 @@ namespace GameCore
             Create<PoolManager>();
             Create<SaveManager>();
             Create<SoundManager>();
-            Create<SceneLoader>();
+            var sceneLoader = Create<SceneLoader>();
             Create<UIManager>();
 
             if (config.enableDebugPanel && Debug.isDebugBuild)
                 Create<DebugPanel>();
+
+            sceneLoader.RunStartup(config.startup);
         }
 
         static T Create<T>() where T : Component

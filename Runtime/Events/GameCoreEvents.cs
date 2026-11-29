@@ -22,14 +22,14 @@ namespace GameCore
         public GameSpeedChanged(float speed) { Speed = speed; }
     }
 
-    /// <summary>씬 전환이 시작될 때. 화면이 완전히 가려진 직후, 이전 씬이 내려가기 직전에 발행된다.</summary>
+    /// <summary>씬 전환 중. 화면이 가려지고 이전 씬의 Exit가 끝난 뒤, 씬이 내려가기 직전에 발행된다.</summary>
     public readonly struct SceneLoadStarted
     {
         public readonly string SceneName;
         public SceneLoadStarted(string sceneName) { SceneName = sceneName; }
     }
 
-    /// <summary>새 씬 로딩이 끝났을 때. 페이드 아웃(화면이 밝아지기) 직전에 발행된다.</summary>
+    /// <summary>새 씬의 Enter가 끝나고 내용이 켜진 뒤. 페이드 아웃(화면이 밝아지기) 직전에 발행된다.</summary>
     public readonly struct SceneLoaded
     {
         public readonly string SceneName;

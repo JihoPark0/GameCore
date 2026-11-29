@@ -22,14 +22,16 @@ namespace GameCore
     /// 상태가 바뀌면 <see cref="GameStateChanged"/> 이벤트가 발행된다.
     /// <para>
     /// 파괴된 오브젝트의 일시정지 요청은 자동으로 지워진다.
-    /// 기본 요청(<see cref="TogglePause"/>)은 SceneLoader로 씬을 바꾸면 해제된다.
+    /// </para>
+    /// <para>
+    /// 게임 시작과 씬 전환(<see cref="IsTransitioning"/>) 동안에는 강제로 일시정지된다.
+    /// 전환이 시작될 때 기존 요청은 모두 지워지고, 전환 중에 새로 건 요청은 끝난 뒤에도 유지된다.
     /// 게임 상태(GameOver 등)는 씬이 바뀌어도 유지되므로, 새 씬에서 <see cref="ChangeState"/>로 정한다.
     /// </para>
     /// </summary>
     public class GameManager : Singleton<GameManager>
     {
         readonly PauseRequests _pauseRequests = new PauseRequests();
-        bool _releaseDefaultOnLoad; // 씬 전환이 끝나면 기본 일시정지 요청을 해제할지
         GameState _stateBeforePause = GameState.Playing;
         float _gameSpeed = 1f;
         float _hitStopEndTime = -1f;
@@ -38,6 +40,9 @@ namespace GameCore
         public GameState State { get; private set; } = GameState.Boot;
         public bool IsPaused => State == GameState.Paused;
         public bool IsPlaying => State == GameState.Playing;
+
+        /// <summary>게임 시작 처리나 씬 전환 중이라 강제로 일시정지된 상태인지.</summary>
+        public bool IsTransitioning { get; private set; }
 
         /// <summary>게임 배속. 일시정지 중에도 값은 유지되고, 재개하면 이 배속으로 돌아간다.</summary>
         public float GameSpeed
@@ -56,6 +61,7 @@ namespace GameCore
         /// <summary>
         /// 상태를 바꾼다. Paused로 바꾸면 <see cref="Pause"/>와 같고,
         /// 다른 상태로 바꾸면 남아 있던 일시정지 요청은 모두 정리된다.
+        /// 씬 전환 중에 부르면 바로 바뀌지 않고, 전환이 끝난 뒤의 상태로 예약된다.
         /// </summary>
         public void ChangeState(GameState next)
         {
@@ -66,7 +72,8 @@ namespace GameCore
             }
 
             _pauseRequests.Clear();
-            SetState(next);
+            if (IsTransitioning) _stateBeforePause = next;
+            else SetState(next);
         }
 
         /// <summary>
@@ -87,10 +94,7 @@ namespace GameCore
         /// </summary>
         public void Pause(object requester = null)
         {
-            var key = requester ?? this;
-            // 씬 전환 중에 새로 들어온 기본 요청(새 씬이 건 것)은 해제하지 않는다.
-            if (ReferenceEquals(key, this)) _releaseDefaultOnLoad = false;
-            _pauseRequests.Add(key);
+            _pauseRequests.Add(requester ?? this);
             if (State != GameState.Paused)
             {
                 _stateBeforePause = State;
@@ -105,9 +109,10 @@ namespace GameCore
             ResumeIfNoRequest();
         }
 
-        /// <summary>일시정지를 켜고 끈다. (기본 요청자 기준)</summary>
+        /// <summary>일시정지를 켜고 끈다. (기본 요청자 기준) 씬 전환 중에는 무시된다.</summary>
         public void TogglePause()
         {
+            if (IsTransitioning) return; // 로딩 중에 누른 Esc 때문에 새 씬이 멈춘 채 시작하지 않게
             if (_pauseRequests.Contains(this)) Resume(this);
             else Pause(this);
         }
@@ -124,9 +129,27 @@ namespace GameCore
             ApplyTimeScale();
         }
 
+        /// <summary>씬 전환을 시작한다. 기존 일시정지 요청을 모두 지우고 강제로 일시정지한다. (SceneLoader 전용)</summary>
+        internal void BeginTransition()
+        {
+            _pauseRequests.Clear();
+            _hitStopEndTime = -1f;
+            if (State != GameState.Paused) _stateBeforePause = State;
+            IsTransitioning = true;
+            SetState(GameState.Paused);
+            ApplyTimeScale();
+        }
+
+        /// <summary>씬 전환을 끝낸다. 전환 중에 새로 들어온 요청이 없으면 일시정지가 풀린다. (SceneLoader 전용)</summary>
+        internal void EndTransition()
+        {
+            IsTransitioning = false;
+            ResumeIfNoRequest();
+        }
+
         void ResumeIfNoRequest()
         {
-            if (!_pauseRequests.Any && State == GameState.Paused)
+            if (!IsTransitioning && !_pauseRequests.Any && State == GameState.Paused)
                 SetState(_stateBeforePause);
         }
 
@@ -137,31 +160,6 @@ namespace GameCore
             State = next;
             ApplyTimeScale();
             EventBus.Publish(new GameStateChanged(previous, next));
-        }
-
-        void OnEnable()
-        {
-            EventBus.Subscribe<SceneLoadStarted>(OnSceneLoadStarted);
-            EventBus.Subscribe<SceneLoaded>(OnSceneLoaded);
-        }
-
-        void OnDisable()
-        {
-            EventBus.Unsubscribe<SceneLoadStarted>(OnSceneLoadStarted);
-            EventBus.Unsubscribe<SceneLoaded>(OnSceneLoaded);
-        }
-
-        void OnSceneLoadStarted(SceneLoadStarted e)
-        {
-            _releaseDefaultOnLoad = _pauseRequests.Contains(this);
-        }
-
-        // 전환이 끝난 뒤에 해제한다. 로딩 중에 이전 씬이 다시 움직이지 않게 하기 위해서다.
-        void OnSceneLoaded(SceneLoaded e)
-        {
-            if (!_releaseDefaultOnLoad) return;
-            _releaseDefaultOnLoad = false;
-            Resume(this);
         }
 
         void Update()
