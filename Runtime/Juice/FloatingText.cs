@@ -114,7 +114,7 @@ namespace GameCore
         TextMeshPro _text;
         Color _color;
         Vector3 _start;
-        float _duration, _rise, _elapsed, _baseSize;
+        float _duration, _rise, _elapsed;
         float _drift;
 
         internal void Init(TextMeshPro text)
@@ -127,7 +127,6 @@ namespace GameCore
             _text.text = text;
             _color = color;
             _text.color = color;
-            _baseSize = size;
             _text.fontSize = size;
             _duration = Mathf.Max(0.05f, duration);
             _rise = rise;
@@ -136,7 +135,7 @@ namespace GameCore
             position.z = 0f;
             _start = position;
             transform.position = position;
-            transform.localScale = Vector3.one;
+            transform.localScale = Vector3.one * 0.5f; // 첫 프레임부터 튀어나오기 시작 크기로
         }
 
         void Update()
@@ -149,12 +148,15 @@ namespace GameCore
             transform.position = _start + new Vector3(_drift * t, up, 0f);
 
             // 처음엔 툭 튀어나오고
+            // fontSize를 바꾸면 글자 메시를 매번 다시 만들기 때문에 크기는 Transform으로 조절한다.
             float pop = t < 0.2f ? Ease.OutBack(t / 0.2f) : 1f;
-            _text.fontSize = _baseSize * Mathf.LerpUnclamped(0.5f, 1f, pop);
+            transform.localScale = Vector3.one * Mathf.LerpUnclamped(0.5f, 1f, pop);
 
             // 마지막 40% 동안 사라진다
+            // 색을 바꿔도 메시가 갱신되므로 투명도는 8단계로 끊는다. (같은 값을 다시 넣으면 갱신하지 않는다)
+            float fade = t < 0.6f ? 1f : Mathf.Ceil((1f - (t - 0.6f) / 0.4f) * 8f) / 8f;
             var c = _color;
-            c.a = t < 0.6f ? _color.a : _color.a * (1f - (t - 0.6f) / 0.4f);
+            c.a = _color.a * fade;
             _text.color = c;
 
             if (t >= 1f) FloatingText.Release(this);
