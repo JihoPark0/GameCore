@@ -35,6 +35,23 @@ namespace GameCore
         /// <summary>만들어졌을 때의 크기. 꺼낼 때마다 이 값으로 되돌린다.</summary>
         internal Vector3 OriginalScale { get; private set; }
 
+        /// <summary>
+        /// 반환(또는 파괴)이 진행 중인지. OnDespawned 안에서 다시 지우려는 호출이 끝없이 반복되는 것을 막는다.
+        /// </summary>
+        internal bool IsReturning { get; private set; }
+
+        /// <summary>반환하는 도중에 Discard가 요청되었는지. 그렇다면 풀에 넣지 않고 파괴한다.</summary>
+        internal bool DiscardRequested { get; private set; }
+
+        /// <summary>반환을 시작할 때 호출한다. (자식을 반환하고 OnDespawned를 알리기 전에)</summary>
+        internal void BeginReturn()
+        {
+            IsReturning = true;
+            DiscardRequested = false;
+        }
+
+        internal void RequestDiscard() => DiscardRequested = true;
+
         /// <summary>풀에서 처음 만들었을 때 한 번 호출한다.</summary>
         internal void Initialize(GameObject prefab)
         {
@@ -42,6 +59,7 @@ namespace GameCore
             OriginalScale = transform.localScale;
             IsSpawned = false;
             IsBeingDiscarded = false;
+            EndReturn();
         }
 
         /// <summary>풀에서 꺼낼 때 호출한다.</summary>
@@ -49,17 +67,29 @@ namespace GameCore
         {
             IsSpawned = true;
             IsBeingDiscarded = false;
+            EndReturn();
             SpawnVersion++;
         }
 
         /// <summary>풀로 반환할 때 호출한다. (OnDespawned 알림 뒤에)</summary>
-        internal void MarkDespawned() => IsSpawned = false;
+        internal void MarkDespawned()
+        {
+            IsSpawned = false;
+            EndReturn();
+        }
 
         /// <summary>정해진 경로로 파괴하기 직전에 호출한다.</summary>
         internal void MarkDiscarded()
         {
             IsSpawned = false;
             IsBeingDiscarded = true;
+            EndReturn();
+        }
+
+        void EndReturn()
+        {
+            IsReturning = false;
+            DiscardRequested = false;
         }
 
         /// <summary>풀로 반환한다. (<c>ObjectRemover.Remove(gameObject)</c>와 같다)</summary>
@@ -137,6 +167,7 @@ namespace GameCore
             {
                 // 직접 Destroy되었거나, 부모가 직접 Destroy되면서 같이 사라지는 경우.
                 // 정리 작업(OnDespawned)만은 보장한다.
+                BeginReturn();
                 NotifyDespawned();
 
                 if (PoolManager.HasInstance && gameObject.scene.isLoaded)

@@ -192,6 +192,7 @@ namespace GameCore
         /// <summary>
         /// 풀로 반환한다. 안에 붙어 있는 풀 오브젝트(자식)들도 먼저 반환한다.
         /// 풀에서 나온 오브젝트가 아니면 경고 후 무시한다. (일반 오브젝트는 ObjectRemover.Remove로 지운다)
+        /// 반환 중인 오브젝트를 다시 반환하려는 호출(OnDespawned에서의 Remove 등)은 경고 후 무시한다.
         /// </summary>
         public void Despawn(GameObject go)
         {
@@ -201,6 +202,16 @@ namespace GameCore
             if (pooled == null)
             {
                 Debug.LogWarning($"[PoolManager] '{go.name}'은(는) 풀 오브젝트가 아닙니다. ObjectRemover.Remove를 쓰세요.", go);
+                return;
+            }
+
+            if (pooled.IsReturning)
+            {
+                if (Debug.isDebugBuild)
+                {
+                    Debug.LogWarning($"[PoolManager] '{go.name}'은(는) 반환 중인데 다시 Remove했습니다. " +
+                                     "OnDespawned에서 이어지는 호출인지 확인하세요.", go);
+                }
                 return;
             }
 
@@ -217,9 +228,17 @@ namespace GameCore
                 return;
             }
 
+            pooled.BeginReturn(); // 자식의 OnDespawned가 이 오브젝트를 지우는 경우도 있으므로 자식보다 먼저 표시한다.
             ReleasePooledChildren(go.transform, pooled);
-
             pooled.NotifyDespawned();
+
+            // 알림을 처리하는 도중에 Discard가 요청되었으면 풀에 넣지 않는다.
+            if (pooled.DiscardRequested)
+            {
+                DestroyDiscarded(go, pooled);
+                return;
+            }
+
             pooled.MarkDespawned();
             _spawned.Remove(pooled);
             entry.Pool.Release(go); // 최대 보관 개수를 넘으면 풀이 알아서 파괴한다.
@@ -239,15 +258,30 @@ namespace GameCore
             if (go == null) return;
 
             var pooled = go.GetComponent<PooledObject>();
-            ReleasePooledChildren(go.transform, pooled);
-
-            if (pooled != null)
+            if (pooled == null)
             {
-                if (pooled.IsSpawned) pooled.NotifyDespawned();
-                pooled.MarkDiscarded();
-                _spawned.Remove(pooled);
+                ReleasePooledChildren(go.transform);
+                Destroy(go);
+                return;
             }
 
+            // 반환 중에 들어온 요청은 기억해 두고, 진행 중인 쪽이 알림을 마친 뒤 파괴한다.
+            if (pooled.IsReturning)
+            {
+                pooled.RequestDiscard();
+                return;
+            }
+
+            pooled.BeginReturn();
+            ReleasePooledChildren(go.transform, pooled);
+            if (pooled.IsSpawned) pooled.NotifyDespawned();
+            DestroyDiscarded(go, pooled);
+        }
+
+        void DestroyDiscarded(GameObject go, PooledObject pooled)
+        {
+            pooled.MarkDiscarded();
+            _spawned.Remove(pooled);
             Destroy(go);
         }
 
@@ -268,7 +302,8 @@ namespace GameCore
                 var child = children[i];
                 if (child == null || child == except) continue;
                 // 실제로 풀에서 꺼내진 것만 반환한다. (프리팹에 표식이 잘못 들어간 경우 구조를 망가뜨리지 않게)
-                if (!child.IsSpawned) continue;
+                // 이미 반환 중인 자식(그 자식의 알림에서 부모를 지운 경우)은 진행 중인 쪽에 맡긴다.
+                if (!child.IsSpawned || child.IsReturning) continue;
                 Despawn(child.gameObject);
             }
 
