@@ -132,14 +132,16 @@ namespace GameCore
             } while (go == null);
 
             var t = go.transform;
+            var pooled = go.GetComponent<PooledObject>();
+
+            // 이전에 붙었던 부모나 게임 코드가 바꾼 크기를 원래대로 되돌린다.
+            // 아직 보관소(크기 1) 아래이므로 SetParent보다 먼저 해야 한다.
+            t.localScale = pooled.OriginalScale;
             // 활성화되기 전에 위치부터 잡아야 OnEnable에서 올바른 위치를 읽는다.
             t.SetPositionAndRotation(position, rotation);
             t.SetParent(parent != null ? parent : _active, true);
 
-            var pooled = go.GetComponent<PooledObject>();
-            pooled.IsSpawned = true;
-            pooled.IsBeingDiscarded = false;
-            pooled.SpawnVersion++;
+            pooled.MarkSpawned();
             _spawned.Add(pooled);
 
             go.SetActive(true);
@@ -218,7 +220,7 @@ namespace GameCore
             ReleasePooledChildren(go.transform, pooled);
 
             pooled.NotifyDespawned();
-            pooled.IsSpawned = false;
+            pooled.MarkDespawned();
             _spawned.Remove(pooled);
             entry.Pool.Release(go); // 최대 보관 개수를 넘으면 풀이 알아서 파괴한다.
         }
@@ -242,8 +244,7 @@ namespace GameCore
             if (pooled != null)
             {
                 if (pooled.IsSpawned) pooled.NotifyDespawned();
-                pooled.IsSpawned = false;
-                pooled.IsBeingDiscarded = true;
+                pooled.MarkDiscarded();
                 _spawned.Remove(pooled);
             }
 
@@ -375,8 +376,7 @@ namespace GameCore
 
             var pooled = go.GetComponent<PooledObject>();
             if (pooled == null) pooled = go.AddComponent<PooledObject>();
-            pooled.Prefab = prefab;
-            pooled.IsSpawned = false;
+            pooled.Initialize(prefab);
             return go;
         }
 
@@ -391,7 +391,7 @@ namespace GameCore
         {
             if (go == null) return;
             var pooled = go.GetComponent<PooledObject>();
-            if (pooled != null) pooled.IsBeingDiscarded = true;
+            if (pooled != null) pooled.MarkDiscarded();
             Destroy(go);
         }
 
