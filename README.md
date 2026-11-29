@@ -99,6 +99,20 @@ GameManager.Instance.Resume(this);
 
 `Time.timeScale`은 직접 바꾸지 말고 GameManager를 통해서만 바꾼다. (일시정지, 배속, 히트 스톱이 서로 꼬이지 않게)
 
+`Pause`를 쓰는 클래스는 `OnDisable`에서도 `Resume`을 호출한다. (비활성화, 풀 반환, 파괴 때 모두 실행된다)
+
+```csharp
+void OnDisable()
+{
+    if (GameManager.HasInstance) GameManager.Instance.Resume(this);
+}
+```
+
+- **자동 정리**: 파괴된 오브젝트의 요청은 지워진다. 기본 요청(`TogglePause`)은 SceneLoader로 씬을 바꾸면 전환이 끝날 때 해제된다.
+- **자동으로 안 되는 것**: 비활성화만 된 오브젝트, 풀에 반환된 오브젝트, 일반 C# 객체의 요청. `SceneManager.LoadScene`을 직접 부르면 기본 요청이 남는다.
+- **씬을 넘어 유지되는 것**: 살아 있는 오브젝트의 요청, 게임 상태(`GameOver` 등). 새 씬에서 `ChangeState`를 부르면 상태와 요청이 모두 정리된다.
+- 씬이 시작할 때 멈추려면 `TogglePause`가 아니라 `Pause`를 쓴다. (남아 있던 요청이 있으면 `TogglePause`는 반대로 풀어버린다)
+
 ### 오브젝트 풀
 
 ```csharp
