@@ -205,7 +205,8 @@ namespace GameCore
             popup.transform.SetAsLastSibling();
         }
 
-        void EnsureEventSystem()
+        /// <summary>UI를 누를 수 있도록 EventSystem이 없으면 만든다.</summary>
+        internal void EnsureEventSystem()
         {
             if (EventSystem.current != null) return;
             if (FindAnyObjectByType<EventSystem>() != null) return;
@@ -220,9 +221,11 @@ namespace GameCore
 #endif
         }
 
-        void OnUnitySceneLoaded(Scene scene, LoadSceneMode mode)
+        void OnUnitySceneLoaded(Scene scene, LoadSceneMode mode) => RemoveDuplicateEventSystem();
+
+        /// <summary>씬에 자체 EventSystem이 있으면, 중복 경고가 나지 않게 우리가 만든 것은 지운다.</summary>
+        internal void RemoveDuplicateEventSystem()
         {
-            // 새 씬에 자체 EventSystem이 있으면, 중복 경고가 나지 않게 우리가 만든 것은 지운다.
             if (_ownEventSystem == null) return;
             var all = FindObjectsByType<EventSystem>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
             if (all.Length > 1)

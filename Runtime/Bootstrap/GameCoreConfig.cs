@@ -34,6 +34,8 @@ namespace GameCore
         [Min(0f)] public float defaultFadeDuration = 0.3f;
         [Tooltip("선택 사항. 비워두면 코드로 만든 임시 진행바를 쓴다.")]
         public LoadingScreen loadingScreenPrefab;
+        [Tooltip("선택 사항. 시작이나 전환에 실패했을 때의 화면. 비워두면 코드로 만든 임시 창을 쓴다.")]
+        public LoadFailureScreen loadFailureScreenPrefab;
 
         [Header("UI")]
         public Vector2 referenceResolution = new Vector2(1920, 1080);

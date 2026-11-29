@@ -22,17 +22,20 @@ namespace GameCore
     /// 씬 전환: 화면 어두워짐 → 이전 씬 Exit → SceneLoadStarted 이벤트 → 씬 로드 → 새 씬 Enter → 내용 켜기
     /// → SceneLoaded 이벤트 → 화면 밝아짐
     /// </para>
-    /// 시작과 전환 동안 게임은 일시정지된다. 처리 중에 오류가 나면 화면을 가린 채 멈춘다.
+    /// 시작과 전환 동안 게임은 일시정지된다. 처리 중에 오류가 나면 <see cref="LoadFailureScreen"/>을 띄운다.
     /// 씬 전환은 반드시 이 클래스로 한다. SceneManager.LoadScene을 직접 부르면 Exit가 실행되지 않는다.
     /// </summary>
     public class SceneLoader : Singleton<SceneLoader>
     {
         const int FadeSortingOrder = 32000;
         const int LoadingSortingOrder = FadeSortingOrder + 1; // 페이드 위에 그린다.
+        const int FailureSortingOrder = LoadingSortingOrder + 1;
         const float SceneLoadShare = 0.7f; // 전환 진행률 중 씬 파일 로드가 차지하는 비율. 나머지는 Enter.
 
         GameCoreConfig _config;
-        LoadingScreen _loadingScreen; // 처음 필요할 때 만든다.
+        LoadingScreen _loadingScreen;        // 처음 필요할 때 만든다.
+        LoadFailureScreen _failureScreen;    // 처음 필요할 때 만든다.
+        LoadingProgress _progress;
         Canvas _canvas;
         Image _fade;
         SceneController _controller; // 지금 씬의 컨트롤러
@@ -109,6 +112,7 @@ namespace GameCore
         async void StartupAsync(GameStartup startup)
         {
             var token = Application.exitCancellationToken;
+            bool startupDone = false;
             try
             {
                 // 첫 씬이 로드되기 전에 호출되므로 기다린다.
@@ -127,6 +131,7 @@ namespace GameCore
                     await startup.Run(loading.Range(0f, startupShare));
                     token.ThrowIfCancellationRequested();
                 }
+                startupDone = true;
 
                 await EnterScene(controller, loading.Range(startupShare, 1f), token);
 
@@ -135,7 +140,15 @@ namespace GameCore
                 Complete();
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception e) { Fail("게임 시작", e); }
+            catch (Exception e)
+            {
+                // 시작 처리에서 실패했으면 처음부터, 그 뒤(첫 씬)에서 실패했으면 씬을 다시 불러온다.
+                string firstScene = SceneManager.GetActiveScene().name;
+                Action retry = startupDone
+                    ? () => TransitionAsync(firstScene, _config.defaultFadeDuration, true)
+                    : () => StartupAsync(startup);
+                Fail("게임 시작", e, retry);
+            }
         }
 
         async void TransitionAsync(string sceneName, float fadeDuration, bool showLoading)
@@ -143,7 +156,8 @@ namespace GameCore
             var token = Application.exitCancellationToken;
             try
             {
-                await Fade(0f, 1f, fadeDuration, token);
+                // 다시 시도할 때는 이미 가려져 있으므로 지금 값에서 시작한다.
+                await Fade(_fade.enabled ? _fade.color.a : 0f, 1f, fadeDuration, token);
                 var loading = CreateProgress(showLoading);
 
                 if (_controller != null && _entered)
@@ -175,7 +189,11 @@ namespace GameCore
                 Complete();
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception e) { Fail($"'{sceneName}' 씬 전환", e); }
+            catch (Exception e)
+            {
+                // Exit에서 실패했으면 컨트롤러가 남아 있어 Exit부터 다시 하고, 그 뒤라면 씬을 다시 불러온다.
+                Fail($"'{sceneName}' 씬 전환", e, () => TransitionAsync(sceneName, fadeDuration, showLoading));
+            }
         }
 
         /// <summary>SceneManager.LoadScene을 직접 부른 경우에도 새 씬의 Enter는 실행한다.</summary>
@@ -188,7 +206,12 @@ namespace GameCore
 
             SceneController controller;
             try { controller = FindController(scene); }
-            catch (Exception e) { Fail($"'{scene.name}' 씬 시작", e); return; }
+            catch (Exception e)
+            {
+                Begin();
+                FailSceneStart(scene.name, e);
+                return;
+            }
             if (controller == null) return;
 
             Debug.LogWarning("[SceneLoader] 씬이 SceneLoader를 거치지 않고 로드되었습니다. 이전 씬의 Exit는 실행되지 않았습니다.");
@@ -209,8 +232,12 @@ namespace GameCore
                 Complete();
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { }
-            catch (Exception e) { Fail($"'{sceneName}' 씬 시작", e); }
+            catch (Exception e) { FailSceneStart(sceneName, e); }
         }
+
+        void FailSceneStart(string sceneName, Exception e) =>
+            Fail($"'{sceneName}' 씬 시작", e,
+                () => TransitionAsync(sceneName, _config.defaultFadeDuration, true));
 
         async Awaitable EnterScene(SceneController controller, IProgress<float> progress, CancellationToken token)
         {
@@ -224,6 +251,7 @@ namespace GameCore
             _entered = true;
 
             controller.ActivateContent();
+            UIManager.Instance.RemoveDuplicateEventSystem(); // 내용 안에 EventSystem이 있을 수 있다.
             await Awaitable.NextFrameAsync(token); // 켜진 내용의 Start까지 실행된 뒤에 넘어간다.
         }
 
@@ -255,14 +283,22 @@ namespace GameCore
         /// <summary>이번 로딩의 진행률 관리자를 만든다. show면 로딩 화면을 띄운다.</summary>
         LoadingProgress CreateProgress(bool show)
         {
-            if (show && _loadingScreen == null) _loadingScreen = CreateLoadingScreen();
-            return new LoadingProgress(show ? _loadingScreen : null);
+            if (show && _loadingScreen == null)
+            {
+                _loadingScreen = CreateOverlay(_config.loadingScreenPrefab, LoadingSortingOrder,
+                    parent => DefaultLoadingScreen.Create(parent, _config.fadeColor));
+            }
+            _progress?.Close(); // 실패한 이전 로딩이 뒤늦게 진행바를 움직이지 않게
+            _progress = new LoadingProgress(show ? _loadingScreen : null);
+            return _progress;
         }
 
-        LoadingScreen CreateLoadingScreen()
+        /// <summary>
+        /// 페이드 위에 그리는 화면을 만든다. 프리팹이 없으면 createDefault로 만든다. 꺼진 상태로 돌려준다.
+        /// </summary>
+        T CreateOverlay<T>(T prefab, int sortingOrder, Func<Transform, T> createDefault) where T : Component
         {
-            var prefab = _config.loadingScreenPrefab;
-            LoadingScreen screen;
+            T screen;
 
             if (prefab != null && prefab.GetComponent<Canvas>() != null)
             {
@@ -270,28 +306,28 @@ namespace GameCore
                 screen = Instantiate(prefab, transform, false);
                 var canvas = screen.GetComponent<Canvas>();
                 canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-                canvas.sortingOrder = LoadingSortingOrder;
+                canvas.sortingOrder = sortingOrder;
+                if (screen.GetComponent<GraphicRaycaster>() == null)
+                    screen.gameObject.AddComponent<GraphicRaycaster>(); // 버튼을 누를 수 있게
             }
             else
             {
-                var parent = CreateLoadingCanvas();
-                screen = prefab != null
-                    ? Instantiate(prefab, parent, false)
-                    : DefaultLoadingScreen.Create(parent, _config.fadeColor);
+                var parent = CreateOverlayCanvas($"{typeof(T).Name}Canvas", sortingOrder);
+                screen = prefab != null ? Instantiate(prefab, parent, false) : createDefault(parent);
             }
 
             screen.gameObject.SetActive(false);
             return screen;
         }
 
-        Transform CreateLoadingCanvas()
+        Transform CreateOverlayCanvas(string canvasName, int sortingOrder)
         {
-            var go = new GameObject("LoadingCanvas");
+            var go = new GameObject(canvasName);
             go.transform.SetParent(transform, false);
 
             var canvas = go.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            canvas.sortingOrder = LoadingSortingOrder;
+            canvas.sortingOrder = sortingOrder;
 
             var scaler = go.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
@@ -316,10 +352,36 @@ namespace GameCore
             GameManager.Instance.EndTransition();
         }
 
-        void Fail(string what, Exception e)
+        /// <summary>
+        /// 화면을 가리고 실패 화면을 띄운다. 다시 시도하기 전까지 로딩 중(일시정지) 상태로 남는다.
+        /// </summary>
+        void Fail(string what, Exception e, Action retry)
         {
             Debug.LogException(e);
-            Debug.LogError($"[SceneLoader] {what}에 실패했습니다. 화면을 가린 채 멈춥니다.");
+            Debug.LogError($"[SceneLoader] {what}에 실패했습니다.");
+
+            try
+            {
+                SetFadeAlpha(1f);
+                _progress?.Close();
+                if (_loadingScreen != null) _loadingScreen.Hide();
+
+                if (_failureScreen == null)
+                {
+                    _failureScreen = CreateOverlay(_config.loadFailureScreenPrefab, FailureSortingOrder,
+                        DefaultLoadFailureScreen.Create);
+                }
+                UIManager.Instance.EnsureEventSystem();
+                _failureScreen.Open(what, e, () =>
+                {
+                    Begin();
+                    retry();
+                });
+            }
+            catch (Exception screenError)
+            {
+                Debug.LogException(screenError);
+            }
         }
 
         // ───────────────────────────── 저장 ─────────────────────────────

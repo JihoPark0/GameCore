@@ -225,7 +225,7 @@ public class MyGameStartup : GameStartup
 - **씬 구성**: 컨트롤러 오브젝트와 별도로 내용 루트를 만들어 씬 내용을 그 아래에 두고, **꺼둔 상태로 저장**한 뒤 컨트롤러의 Content Root에 지정한다. 내용의 `Awake`/`Start`는 `Enter`가 끝난 뒤에 실행된다.
 - **게임 시간을 기다리지 않는다**: 시작·전환 중에는 일시정지 상태다. `Awaitable.WaitForSecondsAsync`, `FixedUpdateAsync`, `Time.deltaTime`을 더하는 반복문은 끝나지 않는다.
 - `Enter`와 내용의 첫 `Start`에서 부른 `Load`는 전환 중이라 무시된다.
-- 컨트롤러가 없는 씬은 경고만 내고 동작한다. 둘 이상이거나 처리 중 오류가 나면 화면을 가린 채 멈춘다.
+- 컨트롤러가 없는 씬은 경고만 내고 동작한다. 둘 이상이거나 처리 중 오류가 나면 실패 화면이 뜬다.
 - `SceneManager.LoadScene`을 직접 부르면 `Exit`가 실행되지 않는다.
 - `Enter`에서 오래 걸리는 작업은 나눠서 하고 사이에 `await Awaitable.NextFrameAsync()`를 넣는다.
 
@@ -249,6 +249,15 @@ public class MyLoadingScreen : LoadingScreen
 - 전환 진행률은 씬 로드 0~70%, `Enter` 70~100%다. 로딩이 끝나면 100%로 만들어 한 프레임 보여주고 숨긴다.
 - 게임 시작 때는 처리할 것(`GameStartup` 또는 첫 씬의 컨트롤러)이 있을 때만 표시한다.
 - 진행바는 작업이 프레임을 넘겨야 움직인다.
+
+#### 실패 화면
+
+`GameStartup`, `Enter`, `Exit`, 씬 로드에서 예외가 나면 **Retry / Quit** 창이 뜬다. 게임 화면은 가려지고 일시정지 상태로 남는다. 실패시키려면 예외를 던지면 된다.
+
+- **Retry**: 시작 처리에서 실패했으면 `GameStartup`을 다시 실행한다. `Exit`에서 실패했으면 `Exit`부터, 그 뒤라면 씬을 처음부터 다시 불러온다.
+- `GameStartup`과 `Exit`는 **두 번 실행해도 문제없게** 작성한다. static 값이나 씬을 넘어 남는 오브젝트는 스스로 정리해야 한다.
+- 네트워크처럼 끝나지 않을 수 있는 작업은 게임에서 제한 시간을 두고 예외를 던진다.
+- 직접 만들려면 `LoadFailureScreen`을 상속하고 버튼에 `Retry`, `Quit`를 연결해 GameCoreConfig에 지정한다.
 
 ### 팝업
 
