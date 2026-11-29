@@ -197,6 +197,7 @@ gold += incomePerSecond * offline;
 - 저장 위치: `Application.persistentDataPath/saves/키.json` (Tools → GameCore → 세이브 폴더 열기)
 - 저장 도중 꺼져도 깨지지 않게 임시 파일 → 교체 방식이고, 직전 파일을 `.bak`으로 남긴다.
 - `Vector3`, `GameObject` 같은 유니티 타입은 그대로 저장하지 말고 `float`, `int`, `string`으로 옮겨 담는다.
+- **초기화**: `DeleteAllAndQuit()`은 전부 지우고 이후의 저장을 막은 뒤 게임을 종료한다. (디버그 패널의 삭제 버튼, 플레이 중의 삭제 메뉴가 이것을 쓴다) `DeleteAll()`은 파일만 지우므로 메모리의 데이터를 다시 저장하면 되살아난다. `SaveManager`를 거치지 않는 저장은 막지 않는다.
 
 ### 사운드
 

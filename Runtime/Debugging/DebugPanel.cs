@@ -219,7 +219,7 @@ namespace GameCore
             {
                 var save = SaveManager.Instance;
                 GUILayout.Label($"오프라인 경과: {NumberFormatter.FormatTime(save.SecondsSinceLastSession)}");
-                if (GUILayout.Button("모든 세이브 삭제")) save.DeleteAll();
+                if (GUILayout.Button("모든 세이브 삭제 후 종료")) save.DeleteAllAndQuit();
             }
         }
     }

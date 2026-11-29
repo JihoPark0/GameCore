@@ -40,14 +40,7 @@ namespace GameCore
         }
 
         /// <summary>게임을 종료한다. 에디터에서는 플레이를 멈춘다. (WebGL은 종료할 수 없다)</summary>
-        public void Quit()
-        {
-#if UNITY_EDITOR
-            UnityEditor.EditorApplication.isPlaying = false;
-#else
-            Application.Quit();
-#endif
-        }
+        public void Quit() => GameCoreApplication.Quit();
 
         internal void Open(string reason, System.Exception error, System.Action retry)
         {

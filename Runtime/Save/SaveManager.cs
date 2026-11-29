@@ -97,9 +97,16 @@ namespace GameCore
             Save(SessionKey, new SessionInfo { lastSeenUtcTicks = DateTime.UtcNow.Ticks });
         }
 
-        /// <summary>데이터를 저장한다. 성공하면 true.</summary>
+        /// <summary>
+        /// 저장이 막혀 있는지. <see cref="DeleteAllAndQuit"/> 뒤에는 true이며, 이번 실행 동안 풀리지 않는다.
+        /// </summary>
+        public bool IsSavingBlocked { get; private set; }
+
+        /// <summary>데이터를 저장한다. 성공하면 true. 저장이 막혀 있으면 아무것도 쓰지 않고 false.</summary>
         public bool Save<T>(string key, T data)
         {
+            if (IsSavingBlocked) return false;
+
             string path = PathFor(key);
             string temp = path + ".tmp";
             try
@@ -151,17 +158,42 @@ namespace GameCore
             TryDelete(path + ".tmp");
         }
 
-        /// <summary>모든 세이브 파일을 지운다. (되돌릴 수 없음)</summary>
-        public void DeleteAll()
+        /// <summary>
+        /// 모든 세이브 파일을 지운다. (되돌릴 수 없음) 성공하면 true.
+        /// 파일만 지우므로, 메모리에 남은 데이터를 다시 저장하면 파일이 되살아난다.
+        /// 완전히 초기화하려면 <see cref="DeleteAllAndQuit"/>를 쓴다.
+        /// </summary>
+        public bool DeleteAll()
         {
             try
             {
                 if (Directory.Exists(_folder)) Directory.Delete(_folder, true);
+                return true;
             }
             catch (Exception e)
             {
                 Debug.LogError($"[SaveManager] 세이브 폴더 삭제 실패: {e.Message}");
+                return false;
             }
+        }
+
+        /// <summary>
+        /// 모든 세이브를 지우고, 이후의 저장을 막은 뒤 게임을 종료한다. 다음 실행은 첫 실행이 된다.
+        /// 삭제에 실패하면 저장을 다시 허용하고 종료하지 않는다.
+        /// SaveManager를 거치지 않는 저장(직접 쓴 파일, PlayerPrefs)은 막거나 지우지 않는다.
+        /// WebGL처럼 종료할 수 없는 환경에서는 저장이 막힌 채 남으므로 새로고침해야 한다.
+        /// </summary>
+        public void DeleteAllAndQuit()
+        {
+            IsSavingBlocked = true; // 종료 과정의 접속 시각 기록과 SaveNow가 파일을 되살리지 않게 먼저 막는다.
+            if (!DeleteAll())
+            {
+                IsSavingBlocked = false;
+                return;
+            }
+
+            Debug.Log("[SaveManager] 모든 세이브를 삭제했습니다. 게임을 종료합니다.");
+            GameCoreApplication.Quit();
         }
 
         bool TryRead<T>(string path, out T value)

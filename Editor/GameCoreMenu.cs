@@ -44,8 +44,19 @@ namespace GameCore.Editor
         [MenuItem("Tools/GameCore/모든 세이브 삭제", priority = 21)]
         static void DeleteAllSaves()
         {
-            if (!EditorUtility.DisplayDialog("모든 세이브 삭제", $"다음 폴더의 세이브를 전부 삭제합니다.\n{SaveFolder}", "삭제", "취소"))
+            bool playing = Application.isPlaying && SaveManager.HasInstance;
+            string message = $"다음 폴더의 세이브를 전부 삭제합니다.\n{SaveFolder}";
+            if (playing) message += "\n\n플레이 중이므로 삭제한 뒤 플레이를 멈춥니다.";
+
+            if (!EditorUtility.DisplayDialog("모든 세이브 삭제", message, "삭제", "취소"))
                 return;
+
+            // 플레이 중에 파일만 지우면 종료 과정에서 다시 저장되므로 SaveManager에 맡긴다.
+            if (playing)
+            {
+                SaveManager.Instance.DeleteAllAndQuit();
+                return;
+            }
 
             if (Directory.Exists(SaveFolder)) Directory.Delete(SaveFolder, true);
             Debug.Log("[GameCore] 세이브를 모두 삭제했습니다.");
