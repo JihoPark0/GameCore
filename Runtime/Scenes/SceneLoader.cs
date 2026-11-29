@@ -408,6 +408,8 @@ namespace GameCore
             catch (Exception screenError)
             {
                 Debug.LogException(screenError);
+                Debug.LogError("[SceneLoader] 실패 화면을 띄우다가 또 오류가 났습니다. " +
+                               $"직접 만든 로딩 화면·실패 화면의 설정을 확인하세요. (처음 실패: {what})");
             }
         }
 
