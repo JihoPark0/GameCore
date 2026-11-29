@@ -41,7 +41,10 @@
 | ObjectRemover | 오브젝트를 지우는 유일한 통로 (Destroy 대신) | 정적 클래스 |
 | SaveManager | JSON 세이브, 오프라인 경과 시간 | `SaveManager.Instance` |
 | SoundManager | BGM 교차 페이드, 효과음 풀, 볼륨 저장 | `SoundManager.Instance` |
-| SceneLoader | 페이드 + 비동기 씬 로드 | `SceneLoader.Instance` |
+| SceneLoader | 게임 시작과 씬 전환 흐름 (페이드, 진행바, 실패 창) | `SceneLoader.Instance` |
+| SceneController | 씬의 진입점 (`Enter`, `Exit`, `SaveNow`) | 씬마다 상속해서 배치 |
+| GameStartup | 게임 시작 때 한 번 하는 처리 | 상속한 에셋을 Config에 지정 |
+| LoadingScreen / LoadFailureScreen | 로딩·실패 화면의 뼈대 (없으면 임시 화면) | 상속한 프리팹을 Config에 지정 |
 | UIManager / UIPopup | 팝업 스택 | `UIManager.Instance` |
 | NumberFormatter | 1.23K, 4.5M, 1e30 같은 숫자 표시 | 정적 클래스 |
 | Juice | 화면 흔들림, 히트 스톱, 펀치, 떠오르는 글자 | 정적 클래스 |
@@ -50,7 +53,7 @@
 | GameCoreInput | 새/구 입력 시스템 자동 선택 (최소 기능) | 정적 클래스 |
 | DebugPanel | 개발용 치트 패널 (` 또는 F1) | `DebugPanel.AddButton(...)` |
 
-게임을 시작하면 Hierarchy에 `[GameCore]` 오브젝트가 생기고, 그 아래에 매니저들이 모인다. 부트 씬은 필요 없다. 어느 씬에서 플레이해도 된다.
+게임을 시작하면 Hierarchy에 `[GameCore]` 오브젝트가 생기고, 그 아래에 매니저들이 모인다. 부트 씬은 필요 없다. 어느 씬에서 플레이해도 된다. 매니저가 만들어진 뒤의 순서는 [씬 전환과 초기화](#씬-전환과-초기화) 참고.
 
 ---
 
@@ -143,7 +146,7 @@ public class Enemy : MonoBehaviour, IPoolable
 - **자식 반환**: 풀 오브젝트를 반환하면, 그 안에 자식으로 붙어 있던 풀 오브젝트들도 가장 깊은 것부터 먼저 반환된다.
 - **크기**: 꺼낼 때마다 만들어졌을 때의 크기로 되돌아온다. 실행 중에 바꾼 크기는 다음 사용에 남지 않는다. 부모에 붙여서 꺼내도 보이는 크기는 프리팹 그대로다.
 - **알림 범위**: `OnSpawned`/`OnDespawned`는 그 오브젝트와 자식의 `IPoolable`에 전달된다. 단, 풀에서 따로 꺼내 자식으로 붙인 오브젝트는 자기 알림만 받는다.
-- 씬 전환은 SceneLoader로 하는 걸 권장한다. 씬이 내려가기 전에 회수하므로, 씬 오브젝트에 붙어 있던 풀 오브젝트가 같이 파괴되지 않는다.
+- 씬 전환은 SceneLoader로만 한다. 씬이 내려가기 전에 회수하므로, 씬 오브젝트에 붙어 있던 풀 오브젝트가 같이 파괴되지 않는다.
 
 ### 오브젝트 지우기 (ObjectRemover)
 
