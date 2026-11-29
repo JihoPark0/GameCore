@@ -1,0 +1,252 @@
+# GameCore
+
+여러 게임에서 공통으로 쓰는 기반 시스템 패키지. 그래픽 없이도 바로 프로토타입을 만들 수 있게 하는 것이 목표.
+
+- Unity 6 (6000.0 이상), URP 2D 기준
+- 의존성: uGUI(TextMeshPro 포함), Newtonsoft JSON (둘 다 유니티 공식 패키지라 자동 설치됨)
+- Input System 패키지가 있으면 자동으로 사용하고, 없으면 예전 Input Manager를 사용
+
+---
+
+## 설치 (새 게임 프로젝트에 추가하기)
+
+1. Unity에서 **Window → Package Manager**
+2. 좌상단 **+ → Install package from disk...**
+3. 이 폴더의 `package.json` 선택
+
+또는 프로젝트의 `Packages/manifest.json`의 `dependencies`에 직접 추가:
+
+```json
+"com.jiho.gamecore": "file:C:/git/GameCore"
+```
+
+이렇게 연결하면 어느 프로젝트에서 고쳐도 이 폴더의 원본이 바뀐다. (= 모든 게임에 반영)
+
+### 처음 한 번 해야 할 것
+
+- **TMP 기본 폰트**: Window → TextMeshPro → Import TMP Essential Resources (떠오르는 글자에 필요)
+- **설정 바꾸기(선택)**: Tools → GameCore → GameCoreConfig 만들기 → `Assets/Resources/GameCoreConfig.asset` 수정
+
+---
+
+## 들어 있는 것
+
+| 모듈 | 하는 일 | 접근 |
+|---|---|---|
+| Singleton\<T\> | 매니저용 싱글톤 베이스 | `MyManager.Instance` |
+| Bootstrapper | 게임 시작 시 매니저 자동 생성 | 자동 |
+| EventBus | 시스템 간 이벤트 | `EventBus.Publish(...)` |
+| GameManager | 게임 상태, 일시정지, 배속, 히트 스톱 | `GameManager.Instance` |
+| PoolManager | 오브젝트 풀 (Scene / Global 범위) | `PoolManager.Instance` |
+| ObjectRemover | 오브젝트를 지우는 유일한 통로 (Destroy 대신) | 정적 클래스 |
+| SaveManager | JSON 세이브, 오프라인 경과 시간 | `SaveManager.Instance` |
+| SoundManager | BGM 교차 페이드, 효과음 풀, 볼륨 저장 | `SoundManager.Instance` |
+| SceneLoader | 페이드 + 비동기 씬 로드 | `SceneLoader.Instance` |
+| UIManager / UIPopup | 팝업 스택 | `UIManager.Instance` |
+| NumberFormatter | 1.23K, 4.5M, 1e30 같은 숫자 표시 | 정적 클래스 |
+| Juice | 화면 흔들림, 히트 스톱, 펀치, 떠오르는 글자 | 정적 클래스 |
+| Placeholder | 코드로 만드는 임시 네모/원 | 정적 클래스 |
+| Ease | 이징 함수 | 정적 클래스 |
+| GameCoreInput | 새/구 입력 시스템 자동 선택 (최소 기능) | 정적 클래스 |
+| DebugPanel | 개발용 치트 패널 (` 또는 F1) | `DebugPanel.AddButton(...)` |
+
+게임을 시작하면 Hierarchy에 `[GameCore]` 오브젝트가 생기고, 그 아래에 매니저들이 모인다. 부트 씬은 필요 없다. 어느 씬에서 플레이해도 된다.
+
+---
+
+## 사용 예시
+
+### 싱글톤
+
+```csharp
+public class CurrencyManager : Singleton<CurrencyManager>
+{
+    public double Gold;
+
+    // Awake 대신 이걸 오버라이드한다.
+    protected override void OnSingletonAwake() { Gold = 0; }
+}
+
+CurrencyManager.Instance.Gold += 10;
+```
+
+### 이벤트
+
+```csharp
+public readonly struct GoldChanged
+{
+    public readonly double Gold;
+    public GoldChanged(double gold) { Gold = gold; }
+}
+
+void OnEnable()  => EventBus.Subscribe<GoldChanged>(OnGoldChanged);
+void OnDisable() => EventBus.Unsubscribe<GoldChanged>(OnGoldChanged);
+void OnGoldChanged(GoldChanged e) => label.text = NumberFormatter.Format(e.Gold);
+
+EventBus.Publish(new GoldChanged(gold));
+```
+
+GameCore가 발행하는 이벤트: `GameStateChanged`, `GameSpeedChanged`, `SceneLoadStarted`, `SceneLoaded`, `PopupOpened`, `PopupClosed`
+
+### 게임 상태 / 일시정지 / 배속
+
+```csharp
+GameManager.Instance.ChangeState(GameState.Playing);
+GameManager.Instance.GameSpeed = 2f;
+GameManager.Instance.Pause(this);   // 요청자별로 관리됨. 모든 요청자가 Resume해야 풀림
+GameManager.Instance.Resume(this);
+```
+
+`Time.timeScale`은 직접 바꾸지 말고 GameManager를 통해서만 바꾼다. (일시정지, 배속, 히트 스톱이 서로 꼬이지 않게)
+
+### 오브젝트 풀
+
+```csharp
+// 1. 풀 선언 (보통 씬 시작 시)
+PoolManager.Instance.CreatePool(enemyPrefab, PoolScope.Scene, prewarm: 200, maxSize: 500);
+PoolManager.Instance.CreatePool(hitEffectPrefab, PoolScope.Global, prewarm: 30);
+
+// 2. 꺼내기 (Instantiate 대신)
+var enemy = PoolManager.Instance.Spawn(enemyPrefab, position);
+var fx = PoolManager.Instance.Spawn(hitEffectPrefab, pos, Quaternion.identity, enemy.transform); // 자식으로 붙이기
+
+// 3. 지우기 (Destroy 대신) → 아래 ObjectRemover 참고
+ObjectRemover.Remove(enemy);   // enemy에 붙어 있던 fx도 같이 반환된다
+
+public class Enemy : MonoBehaviour, IPoolable
+{
+    public void OnSpawned()   { hp = maxHp; }   // 상태 초기화는 여기서!
+    public void OnDespawned() { }
+}
+```
+
+- **범위(PoolScope)**
+  - `Scene`: 풀을 만든 씬이 내려가면 꺼내져 있던 것까지 회수하고 풀을 비운다. 적, 총알처럼 그 씬에서만 쓰는 것.
+  - `Global`: 씬이 바뀌어도 유지된다. 꺼내져 있던 것 중 내려가는 씬의 오브젝트에 붙어 있던 것만 회수한다. 공용 이펙트처럼 어디서나 쓰는 것.
+  - 선언 없이 Spawn하면 `Scene`으로 자동 생성되고 에디터에서 경고가 한 번 뜬다.
+- **최대 보관 개수(maxSize)**: 이보다 많이 반환되면 남는 것은 파괴된다. 지정하지 않으면 GameCoreConfig의 기본값(1000).
+- **자식 반환**: 풀 오브젝트를 반환하면, 그 안에 자식으로 붙어 있던 풀 오브젝트들도 가장 깊은 것부터 먼저 반환된다.
+- 씬 전환은 SceneLoader로 하는 걸 권장한다. 씬이 내려가기 전에 회수하므로, 씬 오브젝트에 붙어 있던 풀 오브젝트가 같이 파괴되지 않는다.
+
+### 오브젝트 지우기 (ObjectRemover)
+
+`Destroy`를 직접 부르지 않는다. 풀 오브젝트든 일반 오브젝트든 전부 이걸로 지운다.
+
+```csharp
+ObjectRemover.Remove(go);       // 풀 오브젝트면 반환, 일반 오브젝트면 파괴
+ObjectRemover.Remove(go, 2f);   // 2초 뒤에 (게임 시간 기준, 그 사이 이미 반환되어 재사용 중이면 무시)
+ObjectRemover.Discard(go);      // 풀로 돌려보내지 않고 폐기
+go.Remove();                    // 확장 메서드 버전
+```
+
+- **일반 오브젝트를 지울 때**: 안에 붙어 있는 풀 오브젝트들을 먼저 풀로 반환한 뒤 파괴한다. (같이 파괴되지 않게)
+- **Discard는 언제?** 실행 중에 컴포넌트를 붙였거나 머티리얼을 바꾸는 등, 다시 쓰면 위험한 상태가 된 풀 오브젝트에만 쓴다. `OnDespawned`는 호출된다.
+- **규칙을 어기면**: 풀 오브젝트가 꺼내진 상태로 `Destroy`되면(부모를 `Destroy`해서 같이 사라진 경우 포함) 콘솔에 경고가 뜬다. 이때도 `OnDespawned`는 대신 호출되어 정리 작업은 지켜진다.
+
+### 세이브
+
+```csharp
+[System.Serializable]
+public class PlayerData { public double gold; public int level = 1; }
+
+SaveManager.Instance.Save("player", data);
+var data = SaveManager.Instance.Load("player", new PlayerData());
+
+// 오프라인 보상
+double offline = SaveManager.Instance.SecondsSinceLastSession;
+gold += incomePerSecond * offline;
+```
+
+- 저장 위치: `Application.persistentDataPath/saves/키.json` (Tools → GameCore → 세이브 폴더 열기)
+- 저장 도중 꺼져도 깨지지 않게 임시 파일 → 교체 방식이고, 직전 파일을 `.bak`으로 남긴다.
+- `Vector3`, `GameObject` 같은 유니티 타입은 그대로 저장하지 말고 `float`, `int`, `string`으로 옮겨 담는다.
+
+### 사운드
+
+```csharp
+SoundManager.Instance.PlayBGM(bgmClip);
+SoundManager.Instance.PlaySFX(coinClip);             // 피치가 ±5% 랜덤으로 흔들림
+SoundManager.Instance.PlaySFX(coinClip, 0.6f, 0.1f); // 볼륨 0.6, 피치 ±10%
+SoundManager.Instance.SfxVolume = 0.5f;              // 자동 저장
+```
+
+- 같은 효과음이 0.03초 안에 다시 요청되면 무시한다. (수십 개가 동시에 터져도 귀가 안 아프게)
+- AudioMixer를 쓰려면: 믹서에 Master / BGM / SFX 그룹을 만들고, 각 볼륨을 `MasterVolume`, `BGMVolume`, `SFXVolume` 이름으로 Expose한 뒤 GameCoreConfig에 지정한다.
+
+### 씬 전환
+
+```csharp
+SceneLoader.Instance.Load("Game");
+SceneLoader.Instance.Reload();
+```
+
+씬은 File → Build Profiles의 씬 목록에 들어가 있어야 한다.
+
+### 팝업
+
+```csharp
+public class LevelUpPopup : UIPopup
+{
+    protected override void OnOpened() { /* 선택지 채우기 */ }
+}
+
+var popup = UIManager.Instance.Show(levelUpPopupPrefab);  // 같은 프리팹은 재사용
+popup.Closed += p => Debug.Log("닫힘");
+```
+
+- 팝업 프리팹은 UI → Panel 로 만들고 UIPopup을 상속한 컴포넌트를 붙인다.
+- `pauseGame`이 켜진 팝업이 열려 있는 동안 게임이 멈춘다.
+- Esc로 맨 위 팝업부터 닫힌다.
+
+### 숫자 표시
+
+```csharp
+NumberFormatter.Format(1234);       // "1.23K"
+NumberFormatter.Format(1e40);       // "10ab"
+NumberFormatter.FormatTime(3725);   // "1h 02m"
+```
+
+### 손맛 (Juice)
+
+```csharp
+Juice.Shake(0.3f);                         // 카메라 흔들기 (작은 타격 0.1~0.3, 큰 충격 0.5~1)
+Juice.HitStop(0.04f);                      // 0.04초 멈칫
+Juice.Punch(coinIcon.transform);           // 크기 펀치
+Juice.Text("+100", worldPos, Color.yellow);// 떠오르는 글자
+Juice.Text(damage, worldPos);              // 숫자는 1.2K처럼 자동 축약
+```
+
+- 카메라를 따라다니게 하는 스크립트가 있으면, 그건 부모 오브젝트에 두고 카메라를 자식으로 두자. (흔들림과 충돌하지 않게)
+- 떠오르는 글자에 한글을 쓰려면 한글 TMP 폰트 에셋을 만들어 `FloatingText.DefaultFont`에 지정한다.
+
+### 임시 도형
+
+```csharp
+var player = Placeholder.Square(Vector3.zero, Color.cyan, 1f, "Player");
+var coin   = Placeholder.Circle(new Vector3(2, 0, 0), Color.yellow, 0.5f, "Coin");
+```
+
+### 디버그 패널
+
+```csharp
+System.IDisposable _cheat;
+void OnEnable()  => _cheat = DebugPanel.AddButton("골드 +1000", () => gold += 1000, "경제");
+void OnDisable() => _cheat?.Dispose();
+
+DebugPanel.AddLabel(() => $"적 수: {enemies.Count}", "전투");
+DebugPanel.AddToggle("무적", () => invincible, v => invincible = v, "전투");
+```
+
+에디터와 Development Build에서만 나타난다. 정식 빌드에서는 호출해도 아무 일도 일어나지 않는다.
+
+---
+
+## 규칙
+
+- 매니저가 아닌 클래스에 싱글톤을 쓰지 않는다.
+- `OnEnable`에서 구독한 이벤트는 `OnDisable`에서 해제한다.
+- `Time.timeScale`은 GameManager로만 바꾼다.
+- 풀에서 꺼내는 오브젝트의 상태 초기화는 `OnSpawned`에서 한다.
+- 오브젝트는 `Destroy`로 직접 지우지 않고 `ObjectRemover`로 지운다.
+- 풀은 `CreatePool`로 범위(Scene / Global)를 선언하고 쓴다.
+- 이 패키지에는 외부 라이브러리(DOTween, UniTask 등)를 넣지 않는다. 필요하면 게임 프로젝트에 설치한다.

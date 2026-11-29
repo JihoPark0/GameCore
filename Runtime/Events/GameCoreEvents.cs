@@ -1,0 +1,52 @@
+namespace GameCore
+{
+    // GameCore 패키지가 발행하는 기본 이벤트들. EventBus.Subscribe<타입>(...)으로 구독한다.
+
+    /// <summary>게임 상태가 바뀌었을 때.</summary>
+    public readonly struct GameStateChanged
+    {
+        public readonly GameState Previous;
+        public readonly GameState Current;
+
+        public GameStateChanged(GameState previous, GameState current)
+        {
+            Previous = previous;
+            Current = current;
+        }
+    }
+
+    /// <summary>게임 배속이 바뀌었을 때.</summary>
+    public readonly struct GameSpeedChanged
+    {
+        public readonly float Speed;
+        public GameSpeedChanged(float speed) { Speed = speed; }
+    }
+
+    /// <summary>씬 전환이 시작될 때. 화면이 완전히 가려진 직후, 이전 씬이 내려가기 직전에 발행된다.</summary>
+    public readonly struct SceneLoadStarted
+    {
+        public readonly string SceneName;
+        public SceneLoadStarted(string sceneName) { SceneName = sceneName; }
+    }
+
+    /// <summary>새 씬 로딩이 끝났을 때. 페이드 아웃(화면이 밝아지기) 직전에 발행된다.</summary>
+    public readonly struct SceneLoaded
+    {
+        public readonly string SceneName;
+        public SceneLoaded(string sceneName) { SceneName = sceneName; }
+    }
+
+    /// <summary>팝업이 열렸을 때.</summary>
+    public readonly struct PopupOpened
+    {
+        public readonly UIPopup Popup;
+        public PopupOpened(UIPopup popup) { Popup = popup; }
+    }
+
+    /// <summary>팝업이 닫혔을 때.</summary>
+    public readonly struct PopupClosed
+    {
+        public readonly UIPopup Popup;
+        public PopupClosed(UIPopup popup) { Popup = popup; }
+    }
+}

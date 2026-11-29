@@ -1,0 +1,63 @@
+using UnityEngine;
+
+namespace GameCore
+{
+    /// <summary>
+    /// 게임이 시작될 때(첫 씬이 로드되기 전) 매니저들을 정해진 순서로 생성한다.
+    /// 어떤 씬에서 플레이를 눌러도 동작하므로 부트 씬을 따로 만들 필요가 없다.
+    /// <para>
+    /// 생성 순서: GameManager → PoolManager → SaveManager → SoundManager → SceneLoader → UIManager → DebugPanel
+    /// 생성된 매니저는 Hierarchy의 [GameCore] 오브젝트 아래에 모인다.
+    /// </para>
+    /// 자동 생성을 끄려면 GameCoreConfig의 autoBootstrap을 끄고, 원하는 시점에 <see cref="Initialize"/>를 호출한다.
+    /// </summary>
+    public static class Bootstrapper
+    {
+        static GameObject _root;
+
+        /// <summary>매니저들이 생성되었는지.</summary>
+        public static bool IsInitialized => _root != null;
+
+        /// <summary>매니저들이 모여 있는 [GameCore] 오브젝트.</summary>
+        public static Transform Root => _root != null ? _root.transform : null;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void AutoInitialize()
+        {
+            if (GameCoreConfig.Load().autoBootstrap)
+                Initialize();
+        }
+
+        /// <summary>매니저들을 생성한다. 이미 생성되어 있으면 아무것도 하지 않는다.</summary>
+        public static void Initialize()
+        {
+            if (_root != null) return;
+
+            var config = GameCoreConfig.Load();
+            _root = new GameObject("[GameCore]");
+            Object.DontDestroyOnLoad(_root);
+
+            // 순서가 중요하다: 뒤의 매니저가 앞의 매니저를 쓸 수 있다.
+            Create<GameManager>();
+            Create<PoolManager>();
+            Create<SaveManager>();
+            Create<SoundManager>();
+            Create<SceneLoader>();
+            Create<UIManager>();
+
+            if (config.enableDebugPanel && Debug.isDebugBuild)
+                Create<DebugPanel>();
+        }
+
+        static T Create<T>() where T : Component
+        {
+            // 누군가 이미 씬에 배치해 두었다면 그걸 쓴다.
+            var existing = Object.FindAnyObjectByType<T>();
+            if (existing != null) return existing;
+
+            var go = new GameObject(typeof(T).Name);
+            go.transform.SetParent(_root.transform, false);
+            return go.AddComponent<T>();
+        }
+    }
+}
