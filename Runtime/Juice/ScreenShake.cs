@@ -90,7 +90,11 @@ namespace GameCore
             transform.localRotation *= Quaternion.Euler(0f, 0f, _appliedRotation);
         }
 
-        void RemoveApplied()
+        /// <summary>
+        /// 지금 더해 둔 흔들림을 바로 걷어낸다. (흔들림 자체는 계속되고, 다음 LateUpdate에 다시 더해진다)
+        /// 카메라를 다른 부모 아래로 옮기기 직전에 쓴다. 흔들린 자리를 기준으로 옮기면 흔들림이 끝난 뒤 그만큼 어긋난다.
+        /// </summary>
+        internal void RemoveApplied()
         {
             if (_appliedOffset == Vector3.zero && _appliedRotation == 0f) return;
             transform.localPosition -= _appliedOffset;

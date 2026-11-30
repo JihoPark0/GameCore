@@ -48,6 +48,7 @@
 | UIManager / UIPopup | 팝업 스택 | `UIManager.Instance` |
 | NumberFormatter | 1.23K, 4.5M, 1e30 같은 숫자 표시 | 정적 클래스 |
 | Juice | 화면 흔들림, 히트 스톱, 펀치, 떠오르는 글자 | 정적 클래스 |
+| CameraFollow | 카메라가 대상을 부드럽게 따라감 (오프셋, 따라붙는 세기) | 카메라에 붙이고 `SetTarget(...)` |
 | Placeholder | 코드로 만드는 임시 네모/원 | 정적 클래스 |
 | Ease | 이징 함수 | 정적 클래스 |
 | GameCoreInput | 새/구 입력 시스템 자동 선택 (최소 기능) | 정적 클래스 |
@@ -315,8 +316,33 @@ Juice.Text("+100", worldPos, Color.yellow);// 떠오르는 글자
 Juice.Text(damage, worldPos);              // 숫자는 1.2K처럼 자동 축약
 ```
 
-- 카메라를 따라다니게 하는 스크립트가 있으면, 그건 부모 오브젝트에 두고 카메라를 자식으로 두자. (흔들림과 충돌하지 않게)
+- 카메라를 따라다니게 하려면 [카메라 따라가기](#카메라-따라가기)의 `CameraFollow`를 쓴다. 직접 만든다면 그 스크립트는 부모 오브젝트에 두고 카메라를 자식으로 두자. (흔들림과 충돌하지 않게)
 - 떠오르는 글자에 한글을 쓰려면 한글 TMP 폰트 에셋을 만들어 `FloatingText.DefaultFont`에 지정한다.
+
+### 카메라 따라가기
+
+```csharp
+var follow = Camera.main.gameObject.AddComponent<CameraFollow>(); // 인스펙터에서 붙여도 된다
+follow.SetTarget(player.transform);   // 대상에 바로 붙는다 (snap: false면 부드럽게 옮겨감)
+follow.Offset = new Vector2(0.3f, 0.2f);
+follow.FollowX = 0f;                  // 가로는 지연 없이 고정
+follow.FollowY = 6f;                  // 세로는 부드럽게
+follow.Snap();                        // 순간 이동 (부활, 씬 시작 등)
+follow.enabled = false;               // 따라가기 멈춤
+```
+
+| 설정 | 뜻 |
+|---|---|
+| Offset Space | `ScreenRatio`: x 1 = 화면 반폭, y 1 = 화면 반높이. 해상도와 무관하고 줌하면 같이 늘고 준다 (직교 카메라 전용) / `World`: 월드 유닛 |
+| Offset | 카메라 중심이 대상에서 떨어지는 정도. +x면 카메라가 오른쪽 → 대상은 화면 왼쪽에 보인다 |
+| Follow X / Follow Y | 따라붙는 세기. 클수록 빨리 붙고, 0이면 지연 없이 고정. 프레임레이트와 무관하다 |
+| Use Unscaled Time | 켜면(기본) 일시정지·히트 스톱 중에도 실제 시간으로 따라간다 |
+
+- **카메라 자신이 아니라 부모(Rig)를 움직인다.** 카메라에 붙이면 처음 실행될 때 부모 `Camera Rig`를 만들어 카메라를 그 아래로 옮긴다. `ScreenShake`가 카메라 자신을 흔들기 때문에 같은 오브젝트를 움직이면 둘이 충돌한다. 직접 만든 Rig(카메라가 아닌 오브젝트)에 붙이면 그 오브젝트를 움직인다.
+- 다른 스크립트가 대상을 다 움직인 뒤에 따라가도록 `LateUpdate`에서 아주 늦게(실행 순서 10000) 실행된다.
+- 켜질 때와 `SetTarget`(기본)에서는 대상에 바로 붙는다. 대상이 없거나 파괴되면 그 자리에서 멈춘다.
+- Rigidbody로 움직이는 대상이 떨려 보이면 그 Rigidbody의 Interpolate를 켠다. (카메라 문제가 아니다)
+- 원근 카메라에서 `ScreenRatio`를 쓰면 경고를 한 번 띄우고 월드 유닛으로 처리한다.
 
 ### 임시 도형
 
