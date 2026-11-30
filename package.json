@@ -1,6 +1,6 @@
 {
   "name": "com.jiho.gamecore",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "displayName": "GameCore",
   "description": "여러 게임에서 공통으로 쓰는 기반 시스템 모음 (싱글톤, 부트스트랩, 이벤트, 게임 상태, 오브젝트 풀, 세이브, 사운드, 씬 전환, UI 팝업, 숫자 포맷, 손맛 연출, 디버그 패널).",
   "unity": "6000.0",
