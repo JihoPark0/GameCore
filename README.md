@@ -56,6 +56,7 @@
 | LogRecorder | 로그를 파일로 남김 | 자동 (`Debug.Log*`를 그대로 사용) |
 | ConfigAsset | 설정 에셋 기본 클래스 (플레이 중 저장·기본값 복원, 인스펙터 묶음) | 상속하고 값을 선언 |
 | 데이터테이블 | CSV 표로 코드를 자동 생성하고, 게임 시작 때 읽어 읽기 전용으로 보관. 인스펙터에서 고쳐 CSV에 저장, 빌드 직전 검사 | `Tables.표이름.Get(id)` |
+| 다국어 | 문구 키로 지금 언어의 문구를 꺼냄, 값 끼워 넣기, 언어가 바뀌면 글자·그림을 다시 넣는 컴포넌트, 빌드 직전 검사 | `Loc.Get(키)`, `LocalizedText`, `LanguageManager` |
 
 게임을 시작하면 Hierarchy에 `[GameCore]` 오브젝트가 생기고, 그 아래에 매니저들이 모인다. 부트 씬은 필요 없다. 어느 씬에서 플레이해도 된다. 매니저가 만들어진 뒤의 순서는 [씬 전환과 초기화](#씬-전환과-초기화) 참고.
 
@@ -226,7 +227,7 @@ SceneLoader.Instance.Reload();
 씬은 File → Build Profiles의 씬 목록에 들어가 있어야 한다.
 
 ```
-게임 시작: 매니저 생성 → 화면 가림 → GameStartup.Run → 첫 씬 Enter → 내용 켜기 → 화면 밝아짐
+게임 시작: 매니저 생성 → 화면 가림 → 표·다국어 문구 읽기 → GameStartup.Run → 첫 씬 Enter → 내용 켜기 → 화면 밝아짐
 씬 전환:   화면 어두워짐 → 이전 씬 Exit → SceneLoadStarted → 씬 로드 → 새 씬 Enter → 내용 켜기 → SceneLoaded → 화면 밝아짐
 ```
 
@@ -498,6 +499,78 @@ var exp = Tables.Level.Get(3).exp;              // id 열이 없는 표는 첫 �
 3. CSV 폴더의 모든 표가 `TableList`에 있는지 확인한다.
 4. 값의 범위(경고)와 id 기록(출시 뒤에는 멈춤)을 검사한다.
 
+### 다국어
+
+플레이어가 보는 글자는 코드나 씬에 직접 쓰지 않고 **문구 키**를 쓴다. 문구는 언어별 CSV에 적는다.
+
+| 만드는 것 | 위치 (기본값) |
+|---|---|
+| 문구 CSV (사람이 고침) | `Assets/Data/Text/ko/`, `Assets/Data/Text/en/` … 언어 폴더 안에 분야별 파일 (`ko/conversation.csv`) |
+| 빌드용 언어별 문구 에셋 `ko.asset` | `Assets/Data/Generated/Resources/Text/` (문구 CSV를 저장할 때, 빌드 직전에 도구가 만듦) |
+| 설정 `LocalizationConfig.asset` (선택) | `Assets/Resources/` (Tools > GameCore > LocalizationConfig 만들기) |
+
+문구 CSV 배치 (엑셀에서 "CSV UTF-8"로 저장): **머리줄 없이** 줄마다 A열 키, B열 문구. C열부터는 무시한다(메모용). 데이터테이블과 달리 1행 이름·A열 이름·형식 행이 없다.
+
+| A열 (키) | B열 (문구) |
+|---|---|
+| `ui_shop_buy_0001` | `{item}을(를) 골드 {gold}개에 샀습니다` |
+| `ui_reward_gold_0001` | `골드 {gold}개를 얻었습니다` |
+
+- **키 형식**: `대분류_중분류_소분류_번호`처럼 영어 소문자·숫자 조각을 밑줄로 잇고 마지막은 번호. 형식이 다르면 검사에서 경고한다. 한 언어 안에서 키가 겹치면 오류(파일이 달라도).
+- **기준 언어**: 설정의 언어 목록 첫 번째(기본 한국어 `ko`). 기준 언어는 문구 칸을 비울 수 없다. 다른 언어에 키가 없거나 칸이 비어 있으면 기준 언어 문구로 대신 보여 주고 경고한다.
+- 빈 줄, 빈 키는 오류다. 칸 안의 쉼표·줄바꿈·따옴표는 엑셀이 저장하는 그대로 읽는다.
+- 문구 CSV 폴더는 표 CSV 폴더(`Assets/Data/Tables/`) 밖에 둔다.
+
+```csharp
+string title = Loc.Get("ui_shop_title_0001");
+string message = Loc.Get("ui_shop_buy_0001", ("item", Loc.Get(row.nameKey)), ("gold", row.price));   // 순서 상관없음
+
+[SerializeField] LocalizedText rewardText;            // 화면 글자는 컴포넌트에 키와 값을 넘긴다
+rewardText.Set("ui_reward_gold_0001", ("gold", 150));
+rewardText.SetValues(("gold", 300));                  // 키는 그대로, 값만
+
+LanguageManager.SetLanguage("en");                    // 플레이어가 고름 (저장됨)
+LanguageManager.ClearSavedChoice();                   // "자동": OS 언어를 따라감
+foreach (var language in LanguageManager.Languages) { /* language.code, language.displayName */ }
+```
+
+- **문구를 이어 붙이지 않는다** (`Loc.Get(...) + 150` 금지). 값은 이름·값 묶음으로 넘긴다. `{이름}`에 값을 넘기지 않았거나 넘긴 값이 문구에 없으면 경고. 글자 `{`는 `{{`로 적는다.
+- 값은 PC 지역 설정과 상관없이 글자로 바꾼다(소수점 `.`). 숫자 모양(쉼표, 소수 자리)과 복수형은 아직 없다.
+- 키 상수는 만들지 않는다. 코드의 `Loc.Get("키")`·`.Set("키")`와 글자 컴포넌트의 키 오타는 빌드 직전 검사가 잡는다.
+- 로그, 디버그 패널, 치트 버튼은 문구 키를 쓰지 않아도 된다.
+- **읽는 시점**: `SceneLoader`가 표 다음, `GameStartup.Run` 전에 읽는다. 그 전에 `Loc.Get`을 부르면 원인을 적은 예외. 문구 CSV에 오류가 있으면 실패 화면.
+- **처음 언어**: 플레이어가 고른 적이 있으면 그 언어(PlayerPrefs `GameCore.Language`), 없으면 OS 언어, 지원하지 않으면 기준 언어.
+- 메모리에는 지금 언어와 기준 언어 문구만 올린다. 에디터에서는 CSV를 바로 읽고, 플레이 중에 문구 CSV를 저장하면 바로 다시 읽어 화면에 반영한다. 빌드에는 CSV가 들어가지 않고 빌드 직전에 만든 언어별 에셋이 들어간다.
+- 언어가 바뀌면 `LanguageChanged` 이벤트가 발행된다(처음 읽을 때도, Previous는 null).
+
+#### 글자 컴포넌트 (`LocalizedText`)
+
+TMP 글자에 붙인다. 글자가 정해져 있으면 인스펙터에 키만 적고(옆에 기준 언어 문구가 미리 보임), 값이 들어가면 코드에서 `Set`으로 넘긴다.
+
+- 언어가 바뀌면 다시 넣는다. 꺼져 있는 동안 바뀌었으면 켜질 때 넣는다.
+- `LocalizationConfig`에 언어별 TMP 폰트를 넣으면 폰트도 바꾼다(비우면 원래 폰트).
+- 다국어가 필요 없는 글자(숫자만 보이는 칸 등)에는 `NotLocalized`를 붙인다. 부모에 붙이면 아래 글자도 모두 빠진다.
+
+#### 글자가 들어간 그림 (`LocalizedImage`)
+
+UI Image나 SpriteRenderer에 붙인다.
+
+- 언어별 그림을 한 폴더에 두고 이름 끝에 언어 코드를 붙인다: `button_a_ko`, `button_a_en`. (언어별 하위 폴더 없음)
+- 컴포넌트에는 기준 언어 그림(`_ko`) 하나만 넣는다. 같은 폴더에서 이름으로 다른 언어 그림을 찾아 **직접 연결**해 저장한다. 다시 찾는 때: 인스펙터에서 기준 그림을 바꿀 때, 언어 코드로 끝나는 그림이 들어올 때(프리팹·열린 씬), 빌드 직전(프리팹)과 씬을 빌드할 때, 플레이를 시작할 때(씬).
+- 그 언어 그림이 없으면 기준 언어 그림을 보여 주고 경고한다.
+- 직접 연결이라 그 UI가 올라와 있는 동안 모든 언어 그림이 함께 메모리에 올라온다. 언어별 그림이 많아지면 방식을 바꾼다(GameCore 안쪽만 고침).
+
+#### 다국어 검사
+
+빌드를 누르면 저절로 한다. 빌드하지 않고 해 보려면 Tools > GameCore > 다국어 검사(프리팹, 열린 씬, 코드).
+
+| 빌드를 멈춤 (오류) | 경고만 |
+|---|---|
+| 문구 CSV 오류 (키 겹침, 빈 키·빈 줄, 기준 언어의 빈 문구, UTF-8 아님) | 키 형식 |
+| 글자 컴포넌트·코드에 적힌 키가 기준 언어에 없음 | 언어 사이에 빠지거나 남는 키, 번역이 빈 칸 |
+| `LocalizationConfig` 위치, 문구 에셋 폴더가 Resources 밖 | 다른 언어 그림이 없음, 그림 이름이 `_ko`로 끝나지 않음 |
+| | `LocalizedText`·`NotLocalized` 없는 TMP 글자 (Dev 폴더 제외, 문구 CSV가 하나도 없으면 찾지 않음) |
+
 ---
 
 ## 규칙
@@ -509,3 +582,4 @@ var exp = Tables.Level.Get(3).exp;              // id 열이 없는 표는 첫 �
 - 오브젝트는 `Destroy`로 직접 지우지 않고 `ObjectRemover`로 지운다.
 - 풀은 `CreatePool`로 범위(Scene / Global)를 선언하고 쓴다.
 - 이 패키지에는 외부 라이브러리(DOTween, UniTask 등)를 넣지 않는다. 필요하면 게임 프로젝트에 설치한다.
+- 플레이어가 보는 글자는 문구 키로 넣고(`LocalizedText`, `Loc.Get`), 문구를 이어 붙이지 않는다.

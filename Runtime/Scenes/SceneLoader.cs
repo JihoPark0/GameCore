@@ -130,8 +130,9 @@ namespace GameCore
                 // 시작 처리와 첫 씬이 둘 다 있으면 반씩, 하나만 있으면 전체를 쓴다.
                 float startupShare = startup == null ? 0f : controller == null ? 1f : 0.5f;
 
-                // 표는 시작 처리보다 먼저 읽는다. (Run 안에서 바로 쓸 수 있게) 오류가 나면 실패 화면.
+                // 표와 다국어 문구는 시작 처리보다 먼저 읽는다. (Run 안에서 바로 쓸 수 있게) 오류가 나면 실패 화면.
                 TableDatabase.Load();
+                LanguageManager.Load();
 
                 if (startup != null)
                 {

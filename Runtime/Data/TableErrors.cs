@@ -3,10 +3,13 @@ using System.Text;
 
 namespace GameCore
 {
-    /// <summary>표를 읽으며 찾은 오류를 모은다. 오류가 하나라도 있으면 게임을 시작하지 않는다.</summary>
+    /// <summary>표(또는 다국어 문구)를 읽으며 찾은 오류를 모은다. 오류가 하나라도 있으면 게임을 시작하지 않는다.</summary>
     internal sealed class TableErrors
     {
         readonly List<string> _errors = new List<string>();
+        readonly string _title;
+
+        public TableErrors(string title = "데이터테이블 오류") { _title = title; }
 
         public int Count => _errors.Count;
 
@@ -15,7 +18,7 @@ namespace GameCore
         public override string ToString()
         {
             var sb = new StringBuilder();
-            sb.Append($"데이터테이블 오류 {_errors.Count}개");
+            sb.Append($"{_title} {_errors.Count}개");
             const int Max = 30;
             for (int i = 0; i < _errors.Count && i < Max; i++) sb.Append("\n- ").Append(_errors[i]);
             if (_errors.Count > Max) sb.Append($"\n- ... 외 {_errors.Count - Max}개");

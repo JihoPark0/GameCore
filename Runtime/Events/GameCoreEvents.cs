@@ -49,4 +49,20 @@ namespace GameCore
         public readonly UIPopup Popup;
         public PopupClosed(UIPopup popup) { Popup = popup; }
     }
+
+    /// <summary>
+    /// 다국어 문구를 읽었거나 언어가 바뀌었을 때. 처음 읽을 때는 Previous가 null.
+    /// 에디터에서 플레이 중에 문구 CSV를 다시 읽었을 때도 발행된다(Previous == Current).
+    /// </summary>
+    public readonly struct LanguageChanged
+    {
+        public readonly string Previous;
+        public readonly string Current;
+
+        public LanguageChanged(string previous, string current)
+        {
+            Previous = previous;
+            Current = current;
+        }
+    }
 }
