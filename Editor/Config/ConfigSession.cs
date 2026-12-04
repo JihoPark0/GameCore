@@ -98,13 +98,13 @@ namespace GameCore.Editor
         static string Key(ConfigAsset asset) =>
             KeyPrefix + AssetDatabase.AssetPathToGUID(AssetDatabase.GetAssetPath(asset));
 
-        /// <summary>프로젝트의 모든 설정 에셋. (ConfigAsset을 상속한 모든 형식)</summary>
+        /// <summary>프로젝트의 모든 설정 에셋. (ConfigAsset을 상속한 모든 형식. 표 에셋은 원본이 CSV라 TableSession이 따로 맡는다)</summary>
         static IEnumerable<ConfigAsset> FindAll()
         {
             var seen = new HashSet<string>();
             foreach (var type in TypeCache.GetTypesDerivedFrom<ConfigAsset>())
             {
-                if (type.IsAbstract) continue;
+                if (type.IsAbstract || typeof(TableAsset).IsAssignableFrom(type)) continue;
                 foreach (var guid in AssetDatabase.FindAssets("t:" + type.Name))
                 {
                     if (!seen.Add(guid)) continue;
