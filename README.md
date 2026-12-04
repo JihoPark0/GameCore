@@ -54,6 +54,7 @@
 | GameCoreInput | 새/구 입력 시스템 자동 선택 (최소 기능) | 정적 클래스 |
 | DebugPanel | 개발용 치트 패널 (` 또는 F1) | `DebugPanel.AddButton(...)` |
 | LogRecorder | 로그를 파일로 남김 | 자동 (`Debug.Log*`를 그대로 사용) |
+| ConfigAsset | 설정 에셋 기본 클래스 (플레이 중 저장·기본값 복원, 인스펙터 묶음) | 상속하고 값을 선언 |
 
 게임을 시작하면 Hierarchy에 `[GameCore]` 오브젝트가 생기고, 그 아래에 매니저들이 모인다. 부트 씬은 필요 없다. 어느 씬에서 플레이해도 된다. 매니저가 만들어진 뒤의 순서는 [씬 전환과 초기화](#씬-전환과-초기화) 참고.
 
@@ -380,6 +381,35 @@ DebugPanel.AddToggle("무적", () => invincible, v => invincible = v, "전투");
 - 기록 시작 전의 로그와 게임이 통째로 튕기는 순간은 남지 않을 수 있다. 그때는 유니티의 `Player.log`를 본다. 릴리스 빌드에서는 호출 위치에 줄 번호가 없을 수 있다.
 - Android·iOS에서는 파일을 꺼내기 어렵다. (실제 기기 확인 전) WebGL에서는 기록하지 않는다.
 - 끄려면 GameCoreConfig의 Enable Log Recorder를 끈다.
+
+### 설정 에셋 (ConfigAsset)
+
+조절할 수치를 담는 ScriptableObject를 `ConfigAsset`으로 상속하면 아래가 저절로 된다.
+
+```csharp
+[CreateAssetMenu(menuName = "Game/플레이어 설정")]
+public class PlayerConfig : ConfigAsset
+{
+    [ConfigGroup("캐릭터")]
+    [Range(1f, 20f)] public float moveSpeed = 6f;
+    public float jumpHeight = 2f;                 // 다음 ConfigGroup 전까지 같은 묶음
+
+    [ConfigGroup("삽/파기", "파는 범위는 Game 뷰에 보인다.")]
+    public float digDistance = 1.5f;
+
+    [ConfigGroup("흘러내림/흙", Inline = true)]   // 클래스 변수의 안쪽 값을 접지 않고 바로 보임
+    public FlowParams dirtFlow = new FlowParams();
+}
+```
+
+게임 코드는 에셋을 그대로 참조해서 읽는다 (`config.moveSpeed`).
+
+- **플레이 중에 바꾼 값은 임시다.** 인스펙터 위의 "저장"을 누르면 지금 값이 기본값이 되고 디스크에 저장된다. "기본값 복원"은 플레이 중에도 마지막으로 저장한 값으로 바로 돌린다. 저장하지 않고 플레이를 멈추면 기본값으로 돌아가고, 되돌린 에셋을 로그로 알린다.
+- 플레이 밖에서 바꾼 값은 일반 에셋처럼 바로 기본값이 된다.
+- 저장·복원은 에셋 객체를 덮어쓰므로 게임이 들고 있는 참조는 그대로 반영된다.
+- **묶음**: `[ConfigGroup("이름")]`은 `[Header]`처럼 그 변수부터 다음 `ConfigGroup` 전까지를 접었다 펴는 묶음에 넣는다. `"삽/파기"`처럼 `/`로 안쪽 묶음을 만든다. 같은 이름이 여러 곳에 있으면 처음 나온 자리에 합친다. 첫 `ConfigGroup`보다 앞의 변수는 맨 위에 묶음 없이 보인다. 펼침 상태는 에디터를 껐다 켜도 남는다.
+- 묶음은 화면에서만 나누므로 묶음을 바꿔도 저장된 값은 그대로다. (변수 이름을 바꾸면 값이 사라지는 것은 일반 유니티와 같다)
+- 다른 인스펙터 안에 설정 에셋을 보여 주려면 에디터 코드에서 `SerializedObject`를 만들어 `Update()` → `ConfigLayout.Draw(so)` → `ApplyModifiedProperties()` 순서로 부른다. 인스펙터를 직접 만들려면 `ConfigAssetEditor`를 상속한다.
 
 ---
 
