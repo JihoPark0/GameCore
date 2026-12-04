@@ -70,5 +70,39 @@ namespace GameCore
             }
             return rows;
         }
+
+        /// <summary>
+        /// 줄·칸을 엑셀과 같은 CSV 글자로 만든다. 쉼표·줄바꿈·큰따옴표가 든 칸만 큰따옴표로 감싼다.
+        /// </summary>
+        /// <param name="newline">줄 끝. 원래 파일의 것을 넘긴다.</param>
+        /// <param name="endWithNewline">마지막 줄 뒤에도 줄 끝을 붙일지.</param>
+        public static string Write(List<List<string>> rows, string newline, bool endWithNewline)
+        {
+            var sb = new StringBuilder();
+            for (int r = 0; r < rows.Count; r++)
+            {
+                var row = rows[r];
+                for (int c = 0; c < row.Count; c++)
+                {
+                    if (c > 0) sb.Append(',');
+                    AppendCell(sb, row[c]);
+                }
+                if (r < rows.Count - 1 || endWithNewline) sb.Append(newline);
+            }
+            return sb.ToString();
+        }
+
+        static readonly char[] QuoteChars = { ',', '"', '\r', '\n' };
+
+        static void AppendCell(StringBuilder sb, string cell)
+        {
+            if (string.IsNullOrEmpty(cell)) return;
+            if (cell.IndexOfAny(QuoteChars) < 0)
+            {
+                sb.Append(cell);
+                return;
+            }
+            sb.Append('"').Append(cell.Replace("\"", "\"\"")).Append('"');
+        }
     }
 }

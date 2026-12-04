@@ -24,9 +24,19 @@ namespace GameCore.Editor
         [Tooltip("도구가 표마다 코드를 만드는 폴더. 이 폴더 안의 생성 파일만 고치고 지운다.")]
         public string codeFolder = "Assets/Scripts/Generated/Tables";
 
+        [Tooltip("표 양식 에셋(인스펙터 모양, 값의 범위, 설명)을 만드는 폴더. 사람이 고치는 에셋이라 도구가 지우지 않는다.")]
+        public string formatFolder = "Assets/Data/TableFormats";
+
+        [Tooltip("id 기록(한 번이라도 생긴 id와 은퇴 id)을 두는 폴더. 도구가 만들지만 기록이라 지우면 안 된다. Git에 함께 올린다.")]
+        public string idRecordFolder = "Assets/Data/Generated/IdRecords";
+
         [ConfigGroup("코드")]
         [Tooltip("생성 코드의 네임스페이스. 비우면 네임스페이스 없이 만든다.")]
         public string codeNamespace = "";
+
+        [ConfigGroup("출시")]
+        [Tooltip("출시됨\n\n데모나 게임을 공개한 날 켠다. 켜면 CSV에서 사라진 id를 은퇴 처리하지 않았거나 은퇴 id를 다시 쓰면 빌드가 멈춘다.\n\n켜기 전: 경고만 / 켠 뒤: 빌드 멈춤")]
+        public bool released;
 
         /// <summary>프로젝트의 설정. 없으면 기본값. (저장하지 않은 임시 객체)</summary>
         public static DataTableConfig Load()

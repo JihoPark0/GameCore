@@ -25,7 +25,9 @@ namespace GameCore.Editor
             foreach (var p in moved) any |= Add(_changed, p);
             foreach (var p in deleted) any |= Add(_removed, p);
             foreach (var p in movedFrom) any |= Add(_removed, p);
-            if (!any || _scheduled) return;
+            if (!any) return;
+            TableUpdater.ForgetCsvList();
+            if (_scheduled) return;
 
             // 가져오기 도중에는 파일을 쓰거나 에셋을 만들지 않는다. 끝난 뒤에 처리한다.
             _scheduled = true;

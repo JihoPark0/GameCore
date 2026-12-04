@@ -26,5 +26,8 @@ namespace GameCore
     {
         /// <summary>CSV의 한 줄을 이 객체의 변수에 옮긴다. 열마다 <see cref="TableRowReader"/>의 Read를 부른다.</summary>
         void Read(TableRowReader reader);
+
+        /// <summary>열 이름으로 값을 꺼낸다. 목록 열은 읽기 전용 목록. (디버그 보기, 열마다 같은 처리, 에디터 도구용)</summary>
+        object this[string column] { get; }
     }
 }

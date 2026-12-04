@@ -161,12 +161,15 @@ namespace GameCore.Editor
         }
 
         /// <summary>
-        /// 코드가 있는 표마다 표 에셋을 만들거나 찾아 CSV로 채우고, TableList를 맞춘다.
+        /// 코드가 있는 표마다 표 에셋을 만들거나 찾아 CSV로 채우고, 표 양식 에셋과 TableList를 맞춘다.
+        /// 저장하지 않은 값이 있던 표는 버려진 값을 로그로 알린다.
         /// </summary>
         /// <param name="skip">채우지 않을 표. (열 구조가 바뀌어 컴파일을 기다리는 표)</param>
-        static void SyncAssets(DataTableConfig config, bool reportChanges, ICollection<string> skip)
+        /// <param name="errorsOut">주면 오류를 여기에 모으고 로그를 남기지 않는다. (빌드 직전 검사)</param>
+        /// <returns>표 에셋 목록 (TableList에 넣은 것)</returns>
+        internal static List<TableAsset> SyncAssets(DataTableConfig config, bool reportChanges, ICollection<string> skip, TableErrors errorsOut = null)
         {
-            var errors = new TableErrors();
+            var errors = errorsOut ?? new TableErrors();
             var types = TableTypes();
             var tables = new List<TableAsset>();
 
@@ -194,13 +197,22 @@ namespace GameCore.Editor
                     asset.CsvGuid = guid;
                     EditorUtility.SetDirty(asset);
                 }
-                if (skip == null || !skip.Contains(name)) asset.FillFromCsv(errors, reportChanges);
+                if (skip == null || !skip.Contains(name))
+                {
+                    bool report = reportChanges || TableSaver.HasUnsavedChanges(asset);
+                    if (asset.FillFromCsv(errors, report))
+                    {
+                        var info = TableCsvInfo.Get(path);
+                        if (info != null && info.Error == null) TableFormat.SyncFor(config, name, info.Columns);
+                    }
+                }
                 AssetDatabase.SaveAssetIfDirty(asset);
                 tables.Add(asset);
             }
 
             UpdateTableList(config, tables);
-            if (errors.Count > 0) Debug.LogError("[GameCore] " + errors);
+            if (errorsOut == null && errors.Count > 0) Debug.LogError("[GameCore] " + errors);
+            return tables;
         }
 
         static void UpdateTableList(DataTableConfig config, List<TableAsset> tables)
@@ -244,7 +256,7 @@ namespace GameCore.Editor
                     Debug.LogError($"[GameCore] 표 CSV 폴더가 없습니다: {config.csvFolder} (DataTableConfig 확인)");
                 return false;
             }
-            foreach (var folder in new[] { config.codeFolder, config.assetFolder, config.tableListFolder })
+            foreach (var folder in new[] { config.codeFolder, config.assetFolder, config.tableListFolder, config.formatFolder, config.idRecordFolder })
                 if (!folder.StartsWith("Assets/"))
                 {
                     Debug.LogError($"[GameCore] DataTableConfig의 폴더는 Assets/로 시작해야 합니다: {folder}");
@@ -275,6 +287,25 @@ namespace GameCore.Editor
             }
             return result;
         }
+
+        static List<(string name, string path)> _csvList;
+        static string _csvListFolder;
+
+        /// <summary>
+        /// <see cref="ListCsv"/>를 기억해 둔 것. 인스펙터처럼 자주 부르는 곳에서 쓴다. CSV가 더해지거나 지워지면 다시 찾는다.
+        /// </summary>
+        internal static List<(string name, string path)> ListCsvCached(DataTableConfig config)
+        {
+            if (_csvList == null || _csvListFolder != config.csvFolder)
+            {
+                _csvList = ListCsv(config, null);
+                _csvListFolder = config.csvFolder;
+            }
+            return _csvList;
+        }
+
+        /// <summary>CSV가 더해지거나 지워지거나 옮겨졌을 때 부른다.</summary>
+        internal static void ForgetCsvList() => _csvList = null;
 
         internal static bool IsCsvInFolder(DataTableConfig config, string path) =>
             path.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) && IsInside(path, config.csvFolder);

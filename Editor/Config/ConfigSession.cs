@@ -22,11 +22,6 @@ namespace GameCore.Editor
         // EditorJsonUtility는 그림·프리팹 같은 에셋 참조를 GUID로 적으므로 되돌릴 때도 참조가 유지된다.
         const string KeyPrefix = "GameCore.ConfigSaved.";
 
-        /// <summary>
-        /// <see cref="Save"/>로 저장한 직후에 불린다. (표 에셋이 CSV에 쓰는 자리)
-        /// </summary>
-        internal static event System.Action<ConfigAsset> Saved;
-
         static ConfigSession()
         {
             EditorApplication.playModeStateChanged += OnPlayModeChanged;
@@ -73,7 +68,6 @@ namespace GameCore.Editor
             EditorUtility.SetDirty(asset);
             AssetDatabase.SaveAssetIfDirty(asset);
             Debug.Log($"[GameCore] 지금 설정을 기본값으로 저장했습니다: {AssetDatabase.GetAssetPath(asset)}", asset);
-            Saved?.Invoke(asset);
         }
 
         /// <summary>기본값(마지막으로 저장한 값)으로 되돌린다. 플레이 중에도 바로 반영된다. (플레이 중이 아니면 아무것도 하지 않는다)</summary>
