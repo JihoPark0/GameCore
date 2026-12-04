@@ -68,7 +68,7 @@ namespace GameCore
     /// <typeparam name="TKey">키 형식. <c>id</c> 열이 있으면 string, 없으면 첫 번째 열의 형식</typeparam>
     /// <example>
     /// <code>
-    /// var shovel = Tables.Shovel.Get(ShovelId.iron);
+    /// var shovel = Tables.Shovel.Get("iron");
     /// float range = shovel.digRange;
     /// foreach (var row in Tables.Shovel.Rows) { ... }
     /// </code>

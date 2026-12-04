@@ -20,6 +20,7 @@ namespace GameCore
         {
             public string Name;
             public string Type;
+            public string Label; // 1행 한국어 짧은 이름 (생성 코드의 주석)
             public int Index;  // 줄의 칸 번호 (0 = A열)
         }
 
@@ -54,6 +55,7 @@ namespace GameCore
                 return sheet;
             }
 
+            var labels = lines[0];
             var names = lines[1];
             var types = lines[2];
             int width = 0;
@@ -90,7 +92,8 @@ namespace GameCore
                     continue;
                 }
 
-                var column = new Column { Name = name, Type = type, Index = i };
+                string label = i < labels.Count ? labels[i].Trim() : "";
+                var column = new Column { Name = name, Type = type, Label = label, Index = i };
                 sheet.Columns.Add(column);
                 sheet._byName.Add(name, column);
             }

@@ -55,7 +55,7 @@
 | DebugPanel | 개발용 치트 패널 (` 또는 F1) | `DebugPanel.AddButton(...)` |
 | LogRecorder | 로그를 파일로 남김 | 자동 (`Debug.Log*`를 그대로 사용) |
 | ConfigAsset | 설정 에셋 기본 클래스 (플레이 중 저장·기본값 복원, 인스펙터 묶음) | 상속하고 값을 선언 |
-| 데이터테이블 | CSV 표를 게임 시작 때 읽어 읽기 전용으로 보관 (만드는 중) | `Tables.표이름.Get(id)` |
+| 데이터테이블 | CSV 표로 코드를 자동 생성하고, 게임 시작 때 읽어 읽기 전용으로 보관 (만드는 중) | `Tables.표이름.Get(id)` |
 
 게임을 시작하면 Hierarchy에 `[GameCore]` 오브젝트가 생기고, 그 아래에 매니저들이 모인다. 부트 씬은 필요 없다. 어느 씬에서 플레이해도 된다. 매니저가 만들어진 뒤의 순서는 [씬 전환과 초기화](#씬-전환과-초기화) 참고.
 
@@ -414,7 +414,25 @@ public class PlayerConfig : ConfigAsset
 
 ### 데이터테이블 (만드는 중)
 
-> 지금은 CSV 읽기와 시작 때 읽기까지 있다. 행 클래스·표 클래스 자동 생성, CSV 저장, 빌드 직전 처리는 아직 없어서 손으로 쓴 클래스로만 쓸 수 있다.
+> 지금은 CSV 읽기, 시작 때 읽기, 코드 자동 생성까지 있다. 인스펙터에서 CSV로 저장, 표 양식, 빌드 직전 처리는 아직 없다.
+
+쓰는 법: CSV를 `Assets/Data/Tables/`에 넣고 저장하면 끝이다. 도구가 알아서 만든다.
+
+| 만드는 것 | 위치 (기본값) |
+|---|---|
+| 표 코드 `ShovelTable.cs` (행 클래스 `ShovelRow`, 표 클래스 `ShovelTable`) | `Assets/Scripts/Generated/Tables/` |
+| 모든 표 접근 `Tables.cs` | `Assets/Scripts/Generated/Tables/` |
+| 표 에셋 `Shovel.asset` | `Assets/Data/Generated/Tables/` |
+| 목록 `TableList.asset` | `Assets/Data/Generated/Resources/` |
+
+- 파일 이름이 표 이름이다(`Shovel.csv` → `Tables.Shovel`). 영어 대문자로 시작, 영어·숫자만.
+- 생성 파일은 고치지 않는다. CSV를 저장할 때마다 다시 만들어진다. 내용이 같으면 다시 쓰지 않아 컴파일도 없다.
+- 머리줄에 문제가 있으면(형식 오타 `flaot`, 없는 enum, 코드에 쓸 수 없는 열 이름 등) 그 표는 코드를 만들지 않고 **이전 코드를 그대로 둔다**. 파일·열을 콘솔에 알린다.
+- CSV를 지우면 그 표의 코드와 표 에셋도 지운다. 도구는 생성 폴더 안의, 자기가 만든 파일만 고치고 지운다.
+- 플레이 중에 CSV를 저장하면 값·줄 변경은 바로 반영된다. 열을 바꾸거나 표를 더하거나 지운 것은 경고만 하고 멈춘 뒤에 반영한다(플레이 중 컴파일 방지).
+- 코드가 바뀌는 것은 열을 바꿀 때뿐이다. 줄(id)을 더하거나 빼도 코드는 그대로라 컴파일이 없다. 코드에서 특정 id가 필요하면 글자로 적는다(`Get("iron")`).
+- 폴더와 네임스페이스는 Tools > GameCore > DataTableConfig 만들기로 설정 에셋을 만들어 바꾼다. 없으면 위 기본값.
+- 손으로 다시 맞추려면 Tools > GameCore > 표 다시 만들기.
 
 CSV 배치 (엑셀에서 "CSV UTF-8"로 저장):
 
@@ -426,7 +444,7 @@ CSV 배치 (엑셀에서 "CSV UTF-8"로 저장):
 | 4행~ | 줄마다 한국어 이름 (무시) | 데이터. 목록은 `1;2;3` |
 
 ```csharp
-var iron = Tables.Shovel.Get(ShovelId.iron);   // 없으면 에러 로그와 null
+var iron = Tables.Shovel.Get("iron");          // 없으면 에러 로그와 null
 float range = iron.digRange;                    // 값은 읽기만 된다
 if (Tables.Shovel.TryGet(savedId, out var row)) { ... }   // 없을 수도 있는 id
 foreach (var r in Tables.Shovel.Rows) { ... }   // CSV 순서
@@ -438,8 +456,8 @@ var exp = Tables.Level.Get(3).exp;              // id 열이 없는 표는 첫 �
 - 숫자는 PC 지역 설정과 상관없이 소수점 `.`으로 읽는다. bool은 `true`/`false` (엑셀의 `TRUE`/`FALSE`도 됨). enum은 이름 그대로.
 - 읽는 시점: `SceneLoader`가 `GameStartup.Run` 전에 `Resources/TableList`의 표를 모두 읽는다. 그래서 `Run` 안에서 바로 쓸 수 있다. 그 전에 쓰면 원인을 적은 예외가 난다.
 - 오류가 있으면 게임을 시작하지 않고 실패 화면에 표·행·열을 보여 준다. 에디터에서는 CSV를 고치고 "다시 시도"를 누르면 다시 읽는다.
-- 에디터에서는 플레이를 시작할 때 CSV로 표 에셋을 채운다. 표 에셋 인스펙터에서 바꾼 값은 플레이를 시작하거나 멈출 때 CSV 값으로 돌아가고, 바뀐 칸을 로그로 알린다.
-- CSV에만 있는 열은 경고하고 무시한다. 코드에만 있는 열, 형식이 다른 열은 오류다.
+- 에디터에서는 플레이를 시작할 때 CSV로 표 에셋을 채운다. 표 에셋 인스펙터에서 바꾼 값은 플레이를 시작하거나 멈출 때, CSV를 저장할 때 CSV 값으로 돌아가고, 바뀐 칸을 로그로 알린다.
+- 열 이름으로도 값을 꺼낼 수 있다: `row["digRange"]` (디버그 보기, 열마다 같은 처리용).
 - 키가 같은 줄은 다시 읽어도 같은 객체다. 게임이 들고 있는 줄에도 새 값이 반영된다.
 
 ---

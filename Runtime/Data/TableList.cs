@@ -16,5 +16,18 @@ namespace GameCore
         [SerializeField] List<TableAsset> tables = new List<TableAsset>();
 
         public IReadOnlyList<TableAsset> Tables => tables;
+
+        /// <summary>에디터 도구가 목록을 바꾼다. 바뀐 게 있으면 true.</summary>
+        internal bool SetTables(List<TableAsset> value)
+        {
+            if (tables.Count == value.Count)
+            {
+                bool same = true;
+                for (int i = 0; i < value.Count && same; i++) same = tables[i] == value[i];
+                if (same) return false;
+            }
+            tables = new List<TableAsset>(value);
+            return true;
+        }
     }
 }

@@ -6,6 +6,7 @@ namespace GameCore.Editor
 {
     /// <summary>
     /// 표 에셋은 원본이 CSV다. 플레이를 멈추면 표 에셋을 CSV 값으로 되돌리고, 버려진 값을 로그로 알린다.
+    /// 플레이 중에 열이 바뀌거나 새로 생기거나 지워진 표도 이때 코드를 만들고 정리한다. (<see cref="TableUpdater"/>)
     /// (플레이를 시작할 때는 <see cref="TableDatabase"/>가 CSV로 채운다)
     /// </summary>
     [InitializeOnLoad]
@@ -19,15 +20,7 @@ namespace GameCore.Editor
         static void OnPlayModeChanged(PlayModeStateChange state)
         {
             if (state != PlayModeStateChange.EnteredEditMode) return;
-            RefillAll();
-        }
-
-        /// <summary>모든 표 에셋을 CSV로 다시 채운다. 오류가 있는 표는 그대로 두고 오류를 알린다.</summary>
-        public static void RefillAll()
-        {
-            var errors = new TableErrors();
-            foreach (var table in FindAll()) Refill(table, errors);
-            if (errors.Count > 0) Debug.LogError("[GameCore] " + errors);
+            TableUpdater.UpdateAll(reportChanges: true);
         }
 
         /// <summary>표 에셋 하나를 CSV로 다시 채운다.</summary>

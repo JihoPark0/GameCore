@@ -12,10 +12,12 @@ namespace GameCore
         public static string PathOf(string guid) =>
             string.IsNullOrEmpty(guid) ? null : UnityEditor.AssetDatabase.GUIDToAssetPath(guid);
 
-        public static bool TryRead(string guid, out string text, out string error)
+        public static bool TryRead(string guid, out string text, out string error) =>
+            TryReadPath(PathOf(guid), out text, out error);
+
+        public static bool TryReadPath(string path, out string text, out string error)
         {
             text = null;
-            string path = PathOf(guid);
             if (string.IsNullOrEmpty(path) || !File.Exists(path))
             {
                 error = "연결된 CSV 파일이 없습니다.";
