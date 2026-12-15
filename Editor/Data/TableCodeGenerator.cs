@@ -138,7 +138,9 @@ namespace GameCore.Editor
             w.Line("/// <summary>열 이름으로 값을 꺼낸다. (디버그 보기, 열마다 같은 처리용. 보통은 row.열이름으로 쓴다)</summary>");
             w.Line("public object this[string column] => column switch");
             w.Open();
-            foreach (var f in fields) w.Line($"\"{f.Name}\" => {f.Name},");
+            // (object)로 감싼다: 안 감싸면 switch 식이 갈래들의 공통 형식(int와 float가 섞이면 float)으로 바꾼 뒤 상자에 담아,
+            // 정수 열 값이 float가 된다(큰 수는 "1E+07"처럼 써져 저장이 막히고, 1677만을 넘으면 값도 틀어짐).
+            foreach (var f in fields) w.Line($"\"{f.Name}\" => (object){f.Name},");
             w.Line($"_ => throw new System.ArgumentException($\"표 {table}에 열 '{{column}}'이 없습니다.\"),");
             w.Close("};");
             w.Line();
