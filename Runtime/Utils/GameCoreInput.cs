@@ -23,6 +23,9 @@ namespace GameCore
             Keyboard.current != null &&
             (Keyboard.current.backquoteKey.wasPressedThisFrame || Keyboard.current.f1Key.wasPressedThisFrame);
 
+        /// <summary>열린 디버그 패널 닫기 (Esc). 게임패드 B는 게임 조작과 겹치지 않게 넣지 않는다.</summary>
+        public static bool DebugClosePressed => Keyboard.current != null && Keyboard.current.escapeKey.wasPressedThisFrame;
+
         /// <summary>이번 프레임에 마우스 왼쪽 버튼/터치를 눌렀는지.</summary>
         public static bool PointerDown => Pointer.current != null && Pointer.current.press.wasPressedThisFrame;
 
@@ -34,12 +37,14 @@ namespace GameCore
 #elif ENABLE_LEGACY_INPUT_MANAGER
         public static bool BackPressed => Input.GetKeyDown(KeyCode.Escape);
         public static bool DebugTogglePressed => Input.GetKeyDown(KeyCode.BackQuote) || Input.GetKeyDown(KeyCode.F1);
+        public static bool DebugClosePressed => Input.GetKeyDown(KeyCode.Escape);
         public static bool PointerDown => Input.GetMouseButtonDown(0);
         public static bool PointerHeld => Input.GetMouseButton(0);
         public static Vector2 PointerPosition => Input.mousePosition;
 #else
         public static bool BackPressed => false;
         public static bool DebugTogglePressed => false;
+        public static bool DebugClosePressed => false;
         public static bool PointerDown => false;
         public static bool PointerHeld => false;
         public static Vector2 PointerPosition => Vector2.zero;

@@ -4,7 +4,7 @@ using UnityEngine;
 namespace GameCore
 {
     /// <summary>
-    /// 개발용 디버그 패널. 에디터와 Development Build에서만 나타난다. (` 키 또는 F1, 화면 우상단 DBG 버튼)
+    /// 개발용 디버그 패널. 에디터와 Development Build에서만 나타난다. (` 키 또는 F1, 화면 우상단 DBG 버튼으로 열고 닫음. 열려 있을 때 Esc로 닫음)
     /// 기본으로 FPS, 게임 상태, 배속 조절, 일시정지, 세이브 삭제가 들어 있고, 게임에서 버튼을 추가할 수 있다.
     /// <code>
     /// IDisposable _cheat;
@@ -137,6 +137,7 @@ namespace GameCore
         void Update()
         {
             if (GameCoreInput.DebugTogglePressed) _visible = !_visible;
+            else if (_visible && GameCoreInput.DebugClosePressed) _visible = false; // Esc는 닫기만 한다 (닫혀 있을 때는 게임의 Esc에 맡김)
 
             _fpsFrames++;
             _fpsTimer += Time.unscaledDeltaTime;

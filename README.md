@@ -52,7 +52,7 @@
 | Placeholder | 코드로 만드는 임시 네모/원 | 정적 클래스 |
 | Ease | 이징 함수 | 정적 클래스 |
 | GameCoreInput | 새/구 입력 시스템 자동 선택 (최소 기능) | 정적 클래스 |
-| DebugPanel | 개발용 치트 패널 (` 또는 F1) | `DebugPanel.AddButton(...)` |
+| DebugPanel | 개발용 치트 패널 (` 또는 F1, 열려 있으면 Esc로 닫음) | `DebugPanel.AddButton(...)` |
 | LogRecorder | 로그를 파일로 남김 | 자동 (`Debug.Log*`를 그대로 사용) |
 | ConfigAsset | 설정 에셋 기본 클래스 (플레이 중 저장·기본값 복원, 인스펙터 묶음) | 상속하고 값을 선언 |
 | 데이터테이블 | CSV 표로 코드를 자동 생성하고, 게임 시작 때 읽어 읽기 전용으로 보관. 인스펙터에서 고쳐 CSV에 저장, 빌드 직전 검사 | `Tables.표이름.Get(id)` |
