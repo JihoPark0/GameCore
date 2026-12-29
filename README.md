@@ -363,6 +363,10 @@ void OnDisable() => _cheat?.Dispose();
 
 DebugPanel.AddLabel(() => $"적 수: {enemies.Count}", "전투");
 DebugPanel.AddToggle("무적", () => invincible, v => invincible = v, "전투");
+
+// 같은 섹션에서 잇달아 넣은 항목의 줄 이름(row)이 같으면 가로로 나란히 놓인다 (버튼과 토글)
+DebugPanel.AddButton("골드 +1000", AddGold, "경제", row: "재화");
+DebugPanel.AddButton("보석 +10", AddGems, "경제", row: "재화");
 ```
 
 에디터와 Development Build에서만 나타난다. 정식 빌드에서는 호출해도 아무 일도 일어나지 않는다.
