@@ -40,6 +40,8 @@
 | PoolManager | 오브젝트 풀 (Scene / Global 범위) | `PoolManager.Instance` |
 | ObjectRemover | 오브젝트를 지우는 유일한 통로 (Destroy 대신) | 정적 클래스 |
 | SaveManager | JSON 세이브, 오프라인 경과 시간 | `SaveManager.Instance` |
+| SaveSlot | 세이브 슬롯 고르기 | `SaveSlot.Select(1)` |
+| GameSave | 게임 진행 저장·불러오기 흐름 (상속) | `GameSave<T>` |
 | SoundManager | BGM 교차 페이드, 효과음 풀, 볼륨 저장 | `SoundManager.Instance` |
 | SceneLoader | 게임 시작과 씬 전환 흐름 (페이드, 진행바, 실패 창) | `SceneLoader.Instance` |
 | SceneController | 씬의 진입점 (`Enter`, `Exit`, `SaveNow`) | 씬마다 상속해서 배치 |
@@ -200,9 +202,36 @@ gold += incomePerSecond * offline;
 ```
 
 - 저장 위치: `Application.persistentDataPath/saves/키.json` (Tools → GameCore → 세이브 폴더 열기)
-- 저장 도중 꺼져도 깨지지 않게 임시 파일 → 교체 방식이고, 직전 파일을 `.bak`으로 남긴다.
+- 저장 도중 꺼져도 깨지지 않게 임시 파일 → 교체 방식이고, 직전 파일을 `.bak`으로 남긴다. 본 파일이 깨졌으면 `.broken`으로 남기고 백업을 읽는다.
+- `Load`는 파일이 없거나 깨졌으면 기본값을 준다. 둘을 구분해야 하면 `Read(key, out value)`의 결과(`SaveReadStatus`)를 본다.
 - `Vector3`, `GameObject` 같은 유니티 타입은 그대로 저장하지 말고 `float`, `int`, `string`으로 옮겨 담는다.
 - **초기화**: `DeleteAllAndQuit()`은 전부 지우고 이후의 저장을 막은 뒤 게임을 종료한다. (디버그 패널의 삭제 버튼, 플레이 중의 삭제 메뉴가 이것을 쓴다) `DeleteAll()`은 파일만 지우므로 메모리의 데이터를 다시 저장하면 되살아난다. `SaveManager`를 거치지 않는 저장은 막지 않는다.
+
+**게임 진행을 슬롯에 저장하기**: `SaveData`와 `GameSave<T>`를 상속한다.
+
+```csharp
+public class MySaveData : SaveData { public long gold; }
+
+public class MySave : GameSave<MySaveData>
+{
+    protected override int Version => 1;
+    protected override void Capture(MySaveData d) => d.gold = _game.Gold;
+    protected override void Restore(MySaveData d) => _game.SetGold(d.gold);
+}
+
+// 타이틀 씬
+SaveSlot.Select(2);
+SceneLoader.Instance.Load("Play");
+
+// 플레이 씬: 만들 때 한 번 불러오고, 저장하고 싶은 때 부탁한다
+var status = save.Load();       // None이면 새 게임
+if (status.IsFailure()) { ... } // 읽기 실패. 이 객체로는 저장되지 않는다
+save.RequestSave();             // 프레임 끝의 save.FlushRequest()에서 저장
+```
+
+- 슬롯을 고르지 않았으면 불러오지도 저장하지도 않는다. 저장은 `Load`할 때의 슬롯에만 한다. 다른 슬롯에 저장하려면 `SaveTo(번호)`.
+- 언제 저장할지는 게임이 정한다. 자동 저장은 없다. 게임을 끌 때는 `SaveNow()`를 바로 부른다.
+- 칸을 더하는 것은 그냥 하면 된다. 이름이나 뜻을 바꾸면 `Version`을 올리고 `Migrate`에 한 단계 변환을 적는다.
 
 ### 사운드
 
